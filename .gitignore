@@ -1,14 +1,16 @@
 # Secrets
 .env
 
-# Local database
+# Private study material (paid course questions stay on this computer)
+private/
+
+# Local data
 *.db
 *.db-journal
 
-# Python
-venv/
-__pycache__/
-*.pyc
+# Node
+node_modules/
+dist/
 
 # OS
 .DS_Store
