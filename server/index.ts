@@ -10,8 +10,11 @@ import {
   hasApiKey,
   importQuestions,
   TutorError,
+  deriveFromWrongAnswers,
+  writeDrillQuestions,
   writeStepDown,
   writeSupportQuestions,
+  type DeriveSource,
   type ChatMessage,
   type MissedQuestion,
 } from './ai.ts'
@@ -196,6 +199,119 @@ app.post('/api/support', async (req, res) => {
       status: 'active',
       origin: 'ai',
       support: true,
+    }))
+    addQuestions(questions)
+    res.json({ questions })
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+/** The next free number for IDs with this prefix, such as "D-" or "P-". */
+function nextNumber(saved: Question[], prefix: string): number {
+  return Math.max(0, ...saved.filter((q) => q.id.startsWith(prefix)).map((q) => Number(q.id.slice(prefix.length)) || 0)) + 1
+}
+
+// Turn the wrong answers of some questions into new questions where those answers are right.
+app.post('/api/derive', async (req, res) => {
+  try {
+    requireKey()
+    const body = req.body as {
+      examName: string
+      vendor: string
+      sections: Section[]
+      topics: Topic[]
+      sources: DeriveSource[]
+      /** Text of questions already in the bank, so duplicates are dropped. */
+      existing: string[]
+    }
+    const sources = (body.sources ?? []).slice(0, 6)
+    if (sources.length === 0) throw new TutorError('Choose at least one question to work from.', 400)
+
+    const written = await deriveFromWrongAnswers({
+      examName: body.examName,
+      vendor: body.vendor,
+      sections: body.sections,
+      topics: body.topics,
+      sources,
+    })
+
+    const saved = loadQuestions()
+    const known = new Set([...(body.existing ?? []), ...saved.map((q) => q.text)].map((t) => t.trim().toLowerCase()))
+    const fresh = written.filter((q) => {
+      const key = q.text.trim().toLowerCase()
+      if (known.has(key)) return false
+      known.add(key)
+      return true
+    })
+
+    // These are numbered D-0001 onward, D for "derived".
+    let next = nextNumber(saved, 'D-')
+    const questions: Question[] = fresh.map(({ sourceId, ...q }) => ({
+      ...q,
+      id: `D-${String(next++).padStart(4, '0')}`,
+      type: 'exam',
+      sectionId: body.topics.find((t) => t.id === q.topicId)!.sectionId,
+      parentId: null,
+      source: null,
+      status: 'active',
+      origin: 'ai',
+      derivedFrom: sourceId,
+    }))
+    addQuestions(questions)
+    res.json({ questions })
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+// Write a set of short "which product fits?" questions for the product drill.
+app.post('/api/drill', async (req, res) => {
+  try {
+    requireKey()
+    const body = req.body as {
+      examId: string
+      examName: string
+      vendor: string
+      level: number
+      count: number
+      existing: string[]
+      missedProducts: string[]
+      seenProducts: string[]
+    }
+    const level = ([1, 2, 3].includes(body.level) ? body.level : 1) as 1 | 2 | 3
+    const written = await writeDrillQuestions({
+      examName: body.examName,
+      vendor: body.vendor,
+      level,
+      count: Math.min(Math.max(Math.round(body.count) || 10, 1), 15),
+      existing: (body.existing ?? []).slice(-150),
+      missedProducts: (body.missedProducts ?? []).slice(0, 8),
+      seenProducts: (body.seenProducts ?? []).slice(0, 80),
+      notes: loadNotes(),
+    })
+
+    const saved = loadQuestions()
+    const known = new Set([...(body.existing ?? []), ...saved.map((q) => q.text)].map((t) => t.trim().toLowerCase()))
+    const fresh = written.filter((q) => !known.has(q.text.trim().toLowerCase()))
+
+    // Product drill questions are numbered P-0001 onward.
+    let next = nextNumber(saved, 'P-')
+    const questions: Question[] = fresh.map((q) => ({
+      id: `P-${String(next++).padStart(4, '0')}`,
+      type: 'drill',
+      sectionId: 'product-drill',
+      topicId: 'product-drill',
+      difficulty: level,
+      parentId: null,
+      text: q.text,
+      options: q.options,
+      correct: [q.correctIndex],
+      source: null,
+      tutorHint: '',
+      status: 'active',
+      origin: 'ai',
+      drill: { examId: body.examId, level, product: q.product.trim() || q.options[q.correctIndex].text },
     }))
     addQuestions(questions)
     res.json({ questions })

@@ -186,9 +186,9 @@ export default function PracticeExam() {
                     aria-label={`Question ${i + 1}${isAnswered ? ', answered' : ''}${isFlagged ? ', flagged' : ''}`}
                     aria-current={isCurrent ? 'true' : undefined}
                     style={{
-                      background: isCurrent ? '#1f1e1b' : isAnswered ? 'var(--accent-tint)' : '#fff',
-                      color: isCurrent ? '#fff' : isAnswered ? 'var(--accent)' : 'var(--text-soft)',
-                      border: `${isFlagged ? 2 : 1}px solid ${isFlagged ? YELLOW.bar : isCurrent ? '#1f1e1b' : '#e3e1db'}`,
+                      background: isCurrent ? 'var(--strong)' : isAnswered ? 'var(--accent-tint)' : 'var(--surface)',
+                      color: isCurrent ? 'var(--on-strong)' : isAnswered ? 'var(--accent)' : 'var(--text-soft)',
+                      border: `${isFlagged ? 2 : 1}px solid ${isFlagged ? YELLOW.bar : isCurrent ? 'var(--strong)' : 'var(--border)'}`,
                     }}
                     onClick={() => moveTo(i)}
                   >
@@ -199,9 +199,9 @@ export default function PracticeExam() {
               })}
             </div>
             <div className="legend">
-              <span>Blue: answered</span>
+              <span>Green: answered</span>
               <span>F with yellow border: flagged</span>
-              <span>Black: current</span>
+              <span>White: current</span>
             </div>
           </div>
         </div>

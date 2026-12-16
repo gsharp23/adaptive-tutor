@@ -1,6 +1,6 @@
 // Turns the raw list of attempts into the numbers shown on screen.
 import { SECTIONS, TOPICS } from '../data/exam'
-import type { AppState, Attempt, Question, QuestionOrigin, QuizBank, StepDown } from '../types'
+import type { AppState, Attempt, DrillLevel, Question, QuestionOrigin, QuizBank, StepDown } from '../types'
 import { addDays, dayString } from './dates'
 
 /** A topic needs a step-down when it is under this percent... */
@@ -23,9 +23,9 @@ function accuracyOf(attempts: Attempt[]): Accuracy {
   return { answered, correct, percent: answered ? Math.round((correct / answered) * 100) : null }
 }
 
-/** Only exam-level answers count toward accuracy. Step-down answers are practice. */
+/** Only exam-level answers count toward accuracy. Step-down and product drill answers are practice. */
 export function examLevelAttempts(state: AppState): Attempt[] {
-  return state.attempts.filter((a) => a.mode !== 'stepdown')
+  return state.attempts.filter((a) => a.mode !== 'stepdown' && a.mode !== 'drill')
 }
 
 export function buildStats(state: AppState, questions: Question[]) {
@@ -252,4 +252,86 @@ export function questionOrigin(q: Question): QuestionOrigin {
   if (q.origin) return q.origin
   if (q.type === 'exam' && Number(q.id.slice(2)) > 1000) return 'mine'
   return 'ai'
+}
+
+/** Turns a number of seconds into a clock like 4:07 or 1:02:30. */
+export function clockText(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds))
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = String(seconds % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+// ---------- Product drill ----------
+
+/** Questions in one product drill set. */
+export const DRILL_SET = 10
+/** In automatic mode you move up a level after this many answers at a level... */
+export const DRILL_LEVEL_UP_ANSWERS = 10
+/** ...when at least this percent of the most recent ones were right. */
+export const DRILL_LEVEL_UP_PERCENT = 80
+
+export const DRILL_LEVEL_NAMES: Record<DrillLevel, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' }
+
+/** Everything the Product drill screen needs to know about your drill history for one exam. */
+export function drillStats(state: AppState, questions: Question[], examId: string) {
+  const drillQuestions = questions.filter((q) => q.type === 'drill' && q.drill?.examId === examId)
+  const byId = new Map(drillQuestions.map((q) => [q.id, q]))
+  const attempts = state.attempts.filter((a) => a.mode === 'drill' && byId.has(a.questionId))
+
+  const levels = ([1, 2, 3] as DrillLevel[]).map((level) => {
+    const mine = attempts.filter((a) => byId.get(a.questionId)!.drill!.level === level)
+    const recent = mine.slice(-DRILL_LEVEL_UP_ANSWERS)
+    const recentPercent = recent.length ? Math.round((recent.filter((a) => a.correct).length / recent.length) * 100) : null
+    return {
+      level,
+      ...accuracyOf(mine),
+      recentPercent,
+      passed: recent.length >= DRILL_LEVEL_UP_ANSWERS && recentPercent! >= DRILL_LEVEL_UP_PERCENT,
+    }
+  })
+  // The automatic level is the first one you have not passed yet.
+  const autoLevel: DrillLevel = !levels[0].passed ? 1 : !levels[1].passed ? 2 : 3
+
+  // Per product: how often you met it as the right answer and how often you got it.
+  const products = new Map<string, { answered: number; correct: number; lastCorrect: boolean }>()
+  for (const attempt of attempts) {
+    const name = byId.get(attempt.questionId)!.drill!.product
+    const entry = products.get(name) ?? { answered: 0, correct: 0, lastCorrect: true }
+    entry.answered++
+    if (attempt.correct) entry.correct++
+    entry.lastCorrect = attempt.correct
+    products.set(name, entry)
+  }
+  const productList = [...products.entries()].map(([name, p]) => ({ name, ...p }))
+
+  return {
+    questions: drillQuestions,
+    ...accuracyOf(attempts),
+    levels,
+    autoLevel,
+    products: productList,
+    /** Products you got wrong the last time you met them, most misses first. */
+    missedProducts: productList
+      .filter((p) => !p.lastCorrect)
+      .sort((a, b) => b.answered - b.correct - (a.answered - a.correct))
+      .map((p) => p.name),
+  }
+}
+
+/**
+ * Picks a product drill set at one level: questions you missed last time first, then ones you
+ * have not seen. Questions you already got right are left out, so new ones get written instead.
+ */
+export function pickDrillQuestions(questions: Question[], state: AppState, examId: string, level: DrillLevel): Question[] {
+  const lastCorrect = new Map<string, boolean>()
+  for (const a of state.attempts) if (a.mode === 'drill') lastCorrect.set(a.questionId, a.correct)
+  const pool = questions.filter(
+    (q) => q.type === 'drill' && q.drill?.examId === examId && q.drill.level === level && !state.retired[q.id],
+  )
+  const missed = shuffle(pool.filter((q) => lastCorrect.get(q.id) === false))
+  const unseen = shuffle(pool.filter((q) => !lastCorrect.has(q.id)))
+  // At most 3 repeats of earlier misses per set, so most of the set is new.
+  return shuffle([...missed.slice(0, 3), ...unseen].slice(0, DRILL_SET))
 }
