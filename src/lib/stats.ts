@@ -211,8 +211,13 @@ export function topicsNeedingSupport(questions: Question[], state: AppState): st
  * Picks questions for a practice exam, matching the section weights as closely as the bank allows.
  * Uses the largest-remainder method so the counts add up exactly.
  */
-export function pickExamQuestions(questions: Question[], state: AppState, count: number): Question[] {
-  const pool = examPool(questions, state)
+export function pickExamQuestions(
+  questions: Question[],
+  state: AppState,
+  count: number,
+  bank: QuizBank = 'both',
+): Question[] {
+  const pool = examPool(questions, state).filter((q) => bank === 'both' || questionOrigin(q) === bank)
   const total = Math.min(count, pool.length)
   const weightTotal = SECTIONS.reduce((sum, s) => sum + s.weight, 0)
   const shares = SECTIONS.map((section) => {
@@ -320,18 +325,67 @@ export function drillStats(state: AppState, questions: Question[], examId: strin
   }
 }
 
-/**
- * Picks a product drill set at one level: questions you missed last time first, then ones you
- * have not seen. Questions you already got right are left out, so new ones get written instead.
- */
-export function pickDrillQuestions(questions: Question[], state: AppState, examId: string, level: DrillLevel): Question[] {
-  const lastCorrect = new Map<string, boolean>()
-  for (const a of state.attempts) if (a.mode === 'drill') lastCorrect.set(a.questionId, a.correct)
-  const pool = questions.filter(
+/** A new set holds at most this many repeats of questions you missed last time... */
+const DRILL_MISSED_PER_SET = 3
+/** ...and about this many you have never seen. The rest come back from ones you got right before. */
+const DRILL_NEW_PER_SET = 5
+
+/** Active drill questions at one level: the drill's own bank. */
+function drillPool(questions: Question[], state: AppState, examId: string, level: DrillLevel): Question[] {
+  return questions.filter(
     (q) => q.type === 'drill' && q.drill?.examId === examId && q.drill.level === level && !state.retired[q.id],
   )
-  const missed = shuffle(pool.filter((q) => lastCorrect.get(q.id) === false))
-  const unseen = shuffle(pool.filter((q) => !lastCorrect.has(q.id)))
-  // At most 3 repeats of earlier misses per set, so most of the set is new.
-  return shuffle([...missed.slice(0, 3), ...unseen].slice(0, DRILL_SET))
+}
+
+/** How many questions at this level you have not been asked yet. When it runs low, Claude writes more. */
+export function drillUnseen(questions: Question[], state: AppState, examId: string, level: DrillLevel): number {
+  const seen = new Set(state.attempts.filter((a) => a.mode === 'drill').map((a) => a.questionId))
+  return drillPool(questions, state, examId, level).filter((q) => !seen.has(q.id)).length
+}
+
+/**
+ * Picks a product drill set from the drill's own bank at one level. Each set is a mix: a few
+ * questions you missed last time, some you have never seen, and some you got right before
+ * (the ones you have not met for the longest come back first). Where the bank allows, no two
+ * questions in a set have the same right answer.
+ */
+export function pickDrillQuestions(questions: Question[], state: AppState, examId: string, level: DrillLevel): Question[] {
+  const last = new Map<string, { correct: boolean; at: number }>()
+  state.attempts.forEach((a, i) => {
+    if (a.mode === 'drill') last.set(a.questionId, { correct: a.correct, at: i })
+  })
+  const pool = drillPool(questions, state, examId, level)
+  const missed = shuffle(pool.filter((q) => last.get(q.id)?.correct === false))
+  const unseen = shuffle(pool.filter((q) => !last.has(q.id)))
+  const known = shuffle(pool.filter((q) => last.get(q.id)?.correct === true)).sort(
+    (a, b) => last.get(a.id)!.at - last.get(b.id)!.at,
+  )
+  // Preferred order: the planned mix first, then whatever is left to fill the set.
+  const order = [
+    ...missed.slice(0, DRILL_MISSED_PER_SET),
+    ...unseen.slice(0, DRILL_NEW_PER_SET),
+    ...known,
+    ...unseen.slice(DRILL_NEW_PER_SET),
+    ...missed.slice(DRILL_MISSED_PER_SET),
+  ]
+  const picked: Question[] = []
+  const answers = new Set<string>()
+  const held: Question[] = []
+  for (const q of order) {
+    if (picked.length >= DRILL_SET) break
+    const answer = (q.drill?.product ?? q.id).toLowerCase()
+    if (answers.has(answer)) held.push(q)
+    else {
+      answers.add(answer)
+      picked.push(q)
+    }
+  }
+  // Only when the bank is too small to avoid it does a right answer repeat within a set.
+  picked.push(...held.slice(0, DRILL_SET - picked.length))
+  return shuffle(picked)
+}
+
+/** A random order for a question's answer choices, so a repeated question does not keep its answer in the same spot. */
+export function shuffledOrder(count: number): number[] {
+  return shuffle(Array.from({ length: count }, (_, i) => i))
 }

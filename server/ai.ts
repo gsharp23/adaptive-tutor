@@ -442,9 +442,9 @@ export interface DrillQuestion {
 }
 
 const DRILL_LEVELS: Record<number, string> = {
-  1: `Level 1, easy. One plain need in one or two sentences. One product obviously fits. The other three options are real products from clearly different areas, so the learner mainly needs to know what each product is.`,
-  2: `Level 2, medium. A short scenario with one or two constraints, such as scale, cost, who manages it, or the kind of data. The other three options are real products from the same family that people commonly mix up with the right one, so the learner has to tell close neighbors apart.`,
-  3: `Level 3, hard, in the style of an associate or professional architect exam. A scenario of three to five sentences with several requirements that chain together. Each option is a combination of two or three real products that work together, written like "Product A + Product B". Only one combination meets every requirement. The others each fail one stated requirement.`,
+  1: `Level 1, easy. A quick question in ONE short sentence of at most 20 words, with exactly one need (A) and no backstory, no company description and no extra constraints. Example shape: "Which product stores files such as images and backups at any scale?" or "A team needs to block web attacks at the edge. Which product fits best?". Each option is ONE product. One product obviously fits. The other three are real products from clearly different areas, so the learner mainly needs to know what each product is.`,
+  2: `Level 2, medium. Exactly TWO needs (A and B) in one or two sentences, at most 40 words in total. Example shape: "A company wants to do A and also B. Which pair of products fits best?". Each option is a pair of two products written like "Product A + Product B", one product for each need. Only one pair covers both needs. Each wrong pair gets one need right and one wrong, or uses a close neighbor that people commonly mix up with the right product.`,
+  3: `Level 3, hard, in the style of an associate or professional architect exam. A scenario of three to five sentences with exactly THREE needs (A, B and C) that chain together into one architecture. End with a question such as "Which architecture fits best?". Each option is a combination of three products that work together, written like "Product A + Product B + Product C", one product for each need. Only one combination meets every need. The others each fail one stated need.`,
 }
 
 /**
@@ -483,7 +483,7 @@ Write exactly ${input.count} "which product fits?" drill questions.
 ${DRILL_LEVELS[input.level]}
 
 For each question:
-- text: the scenario, ending in a question such as "Which product fits best?". Describe the need in business terms. Never name the correct product or give away its category word in the scenario.
+- text: the question, at the length the level above sets. Do not go over it. Describe each need in plain business terms. Never name the correct product or give away its category word in the scenario.
 - options: exactly 4 options. ${
     input.catalog.length
       ? `Every option must be a product from the catalog below, written exactly as its name appears there. For a combination, join catalog names with " + ". Never use a product that is not in the catalog, an older name, a generic phrase, or "all of the above".`

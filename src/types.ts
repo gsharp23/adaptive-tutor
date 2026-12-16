@@ -136,6 +136,9 @@ export interface AppState {
   quizLength: number
   /** Which bank quizzes draw from: your own questions, AI-generated ones, or both. */
   quizBank: QuizBank
+  /** Practice exam: how many questions, and which bank they come from. */
+  examLength?: number
+  examBank?: QuizBank
   /** Product drill difficulty: "auto" moves up as you improve, or a level you fixed yourself. */
   drillLevel: 'auto' | DrillLevel
 }
