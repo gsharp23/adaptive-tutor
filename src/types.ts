@@ -40,7 +40,14 @@ export interface Question {
   source: { title: string; url: string } | null
   tutorHint: string
   status: 'active' | 'retired'
+  /**
+   * Who wrote it. "mine" is a question you supplied through Import.
+   * "ai" is one Claude wrote. Older saved questions may not have this set.
+   */
+  origin?: QuestionOrigin
 }
+
+export type QuestionOrigin = 'mine' | 'ai'
 
 export type Confidence = 'Confident' | 'Educated guess' | 'Guess'
 export type MissReason = 'Did not know' | 'Guess' | 'Careless'

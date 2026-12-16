@@ -82,6 +82,7 @@ app.post('/api/import', async (req, res) => {
       type: 'exam',
       parentId: null,
       status: 'active',
+      origin: 'mine',
       sectionId: topics.find((t) => t.id === q.topicId)!.sectionId,
     }))
     addQuestions(questions)
@@ -140,6 +141,7 @@ app.post('/api/stepdown', async (req, res) => {
       source: null,
       tutorHint: '',
       status: 'active',
+      origin: 'ai',
     }))
     addQuestions(questions)
     res.json({ explanation: set.explanation, questions })
