@@ -18,15 +18,18 @@ export function catalogFor(vendor: string): Product[] {
   return PRODUCT_CATALOGS[vendor] ?? []
 }
 
-/** Finds a product by any of its names. A leading "Google" or "Google Cloud" is ignored. */
+/** Vendor words that people add or drop in front of a product name, such as "Google Cloud Armor" or "AWS Lambda". */
+const withoutVendor = (text: string) => text.replace(/^(google cloud|google|amazon|aws) /, '')
+
+/** Finds a product by any of its names. A leading vendor word such as "Google", "Amazon" or "AWS" is ignored. */
 export function findProduct(vendor: string, text: string): Product | null {
   const wanted = clean(text)
-  const trimmed = wanted.replace(/^google (cloud )?/, '')
+  const catalog = catalogFor(vendor)
+  // An exact match on any spelling wins. Otherwise compare with the vendor word dropped from both sides.
   return (
-    catalogFor(vendor).find((product) => {
-      const names = spellings(product)
-      return names.includes(wanted) || names.includes(trimmed)
-    }) ?? null
+    catalog.find((product) => spellings(product).includes(wanted)) ??
+    catalog.find((product) => spellings(product).map(withoutVendor).includes(withoutVendor(wanted))) ??
+    null
   )
 }
 

@@ -5,6 +5,8 @@ export interface Exam {
   name: string
   /** Whose products the exam is about, such as "Google Cloud" or "AWS". Used when Claude writes questions. */
   vendor: string
+  /** One or two sentences about the real exam's passing score, shown with practice exam results. */
+  passNote?: string
 }
 
 /** One product in a vendor's catalog. */
@@ -40,6 +42,8 @@ export interface QuestionOption {
 
 export interface Question {
   id: string
+  /** The exam this question belongs to, such as "aws-clf". Questions without it belong to the first exam. */
+  examId?: string
   /**
    * "exam" is exam level. "stepdown" is an easier question on the same topic.
    * "drill" is a short product drill question, kept apart from quizzes and exam scores.
@@ -130,8 +134,12 @@ export interface AppState {
   reviews: Record<string, ReviewItem>
   stepdowns: Record<string, StepDown>
   retired: Record<string, boolean>
+  /** Exam date and last practice exam for the first exam. Other exams use the two maps below. */
   examDate: string | null
   lastExam: ExamResult | null
+  /** Per exam id: your exam date, and your last finished practice exam. */
+  examDates?: Record<string, string | null>
+  lastExams?: Record<string, ExamResult>
   /** How many questions you chose to do in one quiz set. */
   quizLength: number
   /** Which bank quizzes draw from: your own questions, AI-generated ones, or both. */

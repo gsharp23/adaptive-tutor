@@ -24,6 +24,21 @@ import { addQuestions, loadNotes, loadQuestions, loadState, saveState } from './
 const app = express()
 app.use(express.json({ limit: '5mb' }))
 
+/** Questions saved before the app had more than one exam belong to this one. */
+const FIRST_EXAM_ID = 'cdl'
+const FIRST_VENDOR = 'Google Cloud'
+
+/** Which exam and vendor a request is for. Older copies of the app do not send these. */
+function examOf(request: object): { examId: string; vendor: string } {
+  const body = request as { examId?: unknown; vendor?: unknown }
+  return {
+    examId: typeof body.examId === 'string' && body.examId ? body.examId : FIRST_EXAM_ID,
+    vendor: typeof body.vendor === 'string' && body.vendor ? body.vendor : FIRST_VENDOR,
+  }
+}
+
+const notesFor = (examId: string) => loadNotes(examId, examId === FIRST_EXAM_ID)
+
 const NO_KEY_MESSAGE =
   'This needs your Claude API key. Add ANTHROPIC_API_KEY to the .env file in the project folder, then restart the app.'
 
@@ -69,7 +84,8 @@ app.post('/api/import', async (req, res) => {
     if (!text || text.trim().length < 40) {
       throw new TutorError('Paste at least one full question with its answer choices.', 400)
     }
-    const imported = await importQuestions({ examName, sections, topics, text })
+    const { examId, vendor } = examOf(req.body)
+    const imported = await importQuestions({ examName, vendor, sections, topics, text })
     if (imported.length === 0) {
       throw new TutorError(
         'No complete questions were found. Make sure the pasted text includes the answer choices and marks the correct answer.',
@@ -87,6 +103,7 @@ app.post('/api/import', async (req, res) => {
     const questions: Question[] = fresh.map((q) => ({
       ...q,
       id: `Q-${String(next++).padStart(4, '0')}`,
+      examId,
       type: 'exam',
       parentId: null,
       status: 'active',
@@ -115,8 +132,10 @@ app.post('/api/stepdown', async (req, res) => {
       alreadyAsked: string[]
       takenIds: string[]
     }
+    const { examId, vendor } = examOf(body)
     const set = await writeStepDown({
       examName: body.examName,
+      vendor,
       sectionName: body.section.name,
       topicName: body.topic.name,
       accuracy: body.accuracy,
@@ -139,6 +158,7 @@ app.post('/api/stepdown', async (req, res) => {
     }
     const questions: Question[] = set.questions.map((q) => ({
       id: nextId(),
+      examId,
       type: 'stepdown',
       sectionId: body.section.id,
       topicId: body.topic.id,
@@ -172,14 +192,16 @@ app.post('/api/support', async (req, res) => {
       existing: string[]
       count: number
     }
+    const { examId, vendor } = examOf(body)
     const written = await writeSupportQuestions({
       examName: body.examName,
+      vendor,
       sectionName: body.section.name,
       topicName: body.topic.name,
       accuracy: body.accuracy,
       missed: body.missed,
       existing: body.existing,
-      notes: loadNotes(),
+      notes: notesFor(examId),
       count: Math.min(Math.max(Math.round(body.count) || 5, 1), 10),
     })
 
@@ -192,6 +214,7 @@ app.post('/api/support', async (req, res) => {
     const questions: Question[] = fresh.map((q) => ({
       ...q,
       id: `A-${String(next++).padStart(4, '0')}`,
+      examId,
       type: 'exam',
       sectionId: body.section.id,
       topicId: body.topic.id,
@@ -229,9 +252,10 @@ app.post('/api/derive', async (req, res) => {
     const sources = (body.sources ?? []).slice(0, 6)
     if (sources.length === 0) throw new TutorError('Choose at least one question to work from.', 400)
 
+    const { examId, vendor } = examOf(body)
     const written = await deriveFromWrongAnswers({
       examName: body.examName,
-      vendor: body.vendor,
+      vendor,
       sections: body.sections,
       topics: body.topics,
       sources,
@@ -251,6 +275,7 @@ app.post('/api/derive', async (req, res) => {
     const questions: Question[] = fresh.map(({ sourceId, ...q }) => ({
       ...q,
       id: `D-${String(next++).padStart(4, '0')}`,
+      examId,
       type: 'exam',
       sectionId: body.topics.find((t) => t.id === q.topicId)!.sectionId,
       parentId: null,
@@ -281,16 +306,17 @@ app.post('/api/drill', async (req, res) => {
       seenProducts: string[]
     }
     const level = ([1, 2, 3].includes(body.level) ? body.level : 1) as 1 | 2 | 3
-    const catalog = catalogFor(body.vendor)
+    const { examId, vendor } = examOf(body)
+    const catalog = catalogFor(vendor)
     const written = await writeDrillQuestions({
       examName: body.examName,
-      vendor: body.vendor,
+      vendor,
       level,
       count: Math.min(Math.max(Math.round(body.count) || 10, 1), 15),
       existing: (body.existing ?? []).slice(-150),
       missedProducts: (body.missedProducts ?? []).slice(0, 8),
       seenProducts: (body.seenProducts ?? []).slice(0, 80),
-      notes: loadNotes(),
+      notes: notesFor(examId),
       catalog,
     })
 
@@ -299,7 +325,7 @@ app.post('/api/drill', async (req, res) => {
     const vetted = catalog.length
       ? written.flatMap((q) => {
           const options = q.options.map((option) => {
-            const parts = productsIn(body.vendor, option.text)
+            const parts = productsIn(vendor, option.text)
             if (parts.length === 0 || parts.some((part) => !part.product)) return null
             return { ...option, text: parts.map((part) => part.product!.name).join(' + ') }
           })
@@ -312,7 +338,7 @@ app.post('/api/drill', async (req, res) => {
       : written
     if (written.length > 0 && vetted.length === 0) {
       throw new TutorError(
-        `The questions that came back used products that are not in the ${body.vendor} product list, so none were kept. Try again.`,
+        `The questions that came back used products that are not in the ${vendor} product list, so none were kept. Try again.`,
         422,
       )
     }
@@ -325,6 +351,7 @@ app.post('/api/drill', async (req, res) => {
     let next = nextNumber(saved, 'P-')
     const questions: Question[] = fresh.map((q) => ({
       id: `P-${String(next++).padStart(4, '0')}`,
+      examId,
       type: 'drill',
       sectionId: 'product-drill',
       topicId: 'product-drill',
@@ -337,7 +364,7 @@ app.post('/api/drill', async (req, res) => {
       tutorHint: '',
       status: 'active',
       origin: 'ai',
-      drill: { examId: body.examId, level, product: q.product.trim() || q.options[q.correctIndex].text },
+      drill: { examId, level, product: q.product.trim() || q.options[q.correctIndex].text },
     }))
     addQuestions(questions)
     res.json({ questions })
@@ -358,7 +385,7 @@ app.post('/api/tutor', async (req, res) => {
       messages: ChatMessage[]
     }
     if (!body.messages?.length) throw new TutorError('Type a question for the tutor first.', 400)
-    res.json({ reply: await askTutor(body) })
+    res.json({ reply: await askTutor({ ...body, vendor: examOf(body).vendor }) })
   } catch (error) {
     sendError(res, error)
   }

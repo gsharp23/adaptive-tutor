@@ -1,7 +1,7 @@
 // The app's memory: the questions, your study history, and the actions that change it.
 // Every change is saved to the backend right away, so it survives a page reload.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { EXAM, SECTIONS, TOPICS } from './data/exam'
+import { EXAM, examOf, SECTIONS, TOPICS } from './data/exam'
 import { QUESTIONS as SAMPLE_QUESTIONS } from './data/questions'
 import { TOPIC_EXPLANATIONS } from './data/stepdown'
 import { api } from './lib/api'
@@ -96,7 +96,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     api
       .loadData()
       .then((data) => {
-        setPrivateQuestions(data.questions)
+        // Only the active exam's questions are loaded into the app, so every screen is about that exam alone.
+        setPrivateQuestions(data.questions.filter((q) => examOf(q) === EXAM.id))
         stateRef.current = { ...EMPTY_STATE, ...data.state }
         setState(stateRef.current)
         setHasApiKey(data.hasApiKey)
