@@ -9,6 +9,7 @@ import {
   drillStats,
   pickDrillQuestions,
 } from '../lib/stats'
+import { catalogFor, productsIn } from '../lib/products'
 import { GREEN, RED, statusFor } from '../lib/status'
 import { useStopwatch } from '../lib/useStopwatch'
 import { useStore } from '../store'
@@ -18,6 +19,22 @@ const LEVEL_ABOUT: Record<DrillLevel, string> = {
   1: 'One plain need, one product that clearly fits.',
   2: 'Products from the same family that are easy to mix up.',
   3: 'Longer scenarios where several products have to work together.',
+}
+
+/** After you answer: what each product in an answer choice is, in one line, from the catalog. */
+function ProductLines({ optionText }: { optionText: string }) {
+  const parts = productsIn(EXAM.vendor, optionText).filter((part) => part.product)
+  if (parts.length === 0) return null
+  return (
+    <span className="product-lines">
+      {parts.map(({ product }) => (
+        <span key={product!.name} className="product-line">
+          <b>{product!.name}</b>
+          {product!.aka?.length ? <span className="muted"> (also called {product!.aka[0]})</span> : null}: {product!.purpose}
+        </span>
+      ))}
+    </span>
+  )
 }
 
 /**
@@ -36,6 +53,9 @@ export default function ProductDrill() {
   const [log, setLog] = useState<{ question: Question; correct: boolean }[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const catalog = catalogFor(EXAM.vendor)
+  const areas = [...new Set(catalog.map((product) => product.area))]
 
   const inSet = set !== null && log.length < set.length
   const [seconds, resetClock] = useStopwatch(screen === 'drill' && inSet)
@@ -186,8 +206,17 @@ export default function ProductDrill() {
                       {tag}
                     </span>
                   </span>
-                  {/* After you answer, every product gets its one-line "what it is for". */}
-                  {selected !== null && option.why && <span className="drill-why">{option.why}</span>}
+                  {/* After you answer, every choice shows what the product is, then why it fits or not. */}
+                  {selected !== null && (
+                    <span className="drill-why">
+                      <ProductLines optionText={option.text} />
+                      {option.why && (
+                        <span className="product-fit">
+                          <b>{right ? 'Why it fits' : 'Why not here'}:</b> {option.why}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </button>
               )
             })}
@@ -246,6 +275,9 @@ export default function ProductDrill() {
                 {missed.map(({ question }) => (
                   <div key={question.id}>
                     <b>{question.drill?.product}</b>
+                    <div className="focus-detail">
+                      <ProductLines optionText={question.options[question.correct[0]].text} />
+                    </div>
                     <div className="focus-detail">{question.options[question.correct[0]].why}</div>
                   </div>
                 ))}
@@ -259,7 +291,7 @@ export default function ProductDrill() {
         <div className="card pad">
           <p className="lead">
             Short scenarios where every answer is a real {EXAM.vendor} product. Pick the one that fits, then read
-            what each of the four is for. This is practice only, so it does not change your exam scores or your
+            what each of the four products is and why it does or does not fit. This is practice only, so it does not change your exam scores or your
             review queue.
           </p>
         </div>
@@ -286,6 +318,32 @@ export default function ProductDrill() {
           {stats.products.length} {stats.products.length === 1 ? 'product' : 'products'}.
         </p>
       </div>
+
+      {catalog.length > 0 && (
+        <details className="card pad product-guide">
+          <summary>
+            Product guide: {catalog.length} {EXAM.vendor} products and what each one is for
+          </summary>
+          <p className="footnote gap">
+            Every drill answer comes from this list. Names follow {EXAM.vendor}&apos;s current product list, with
+            earlier names shown where a product was renamed.
+          </p>
+          {areas.map((area) => (
+            <div key={area} className="guide-area">
+              <h3>{area}</h3>
+              {catalog
+                .filter((product) => product.area === area)
+                .map((product) => (
+                  <div key={product.name} className="guide-row">
+                    <b>{product.name}</b>
+                    {product.aka?.length ? <span className="muted"> (also called {product.aka.join(', ')})</span> : null}
+                    <div className="focus-detail">{product.purpose}</div>
+                  </div>
+                ))}
+            </div>
+          ))}
+        </details>
+      )}
 
       {busy && (
         <div className="notice">

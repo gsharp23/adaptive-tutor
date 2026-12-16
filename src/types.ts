@@ -7,6 +7,18 @@ export interface Exam {
   vendor: string
 }
 
+/** One product in a vendor's catalog. */
+export interface Product {
+  /** The current official name. */
+  name: string
+  /** The part of the vendor's lineup it belongs to, such as "Databases". */
+  area: string
+  /** One plain sentence on what it is for. */
+  purpose: string
+  /** Earlier or alternative names it is also known by. */
+  aka?: string[]
+}
+
 export interface Section {
   id: string
   name: string

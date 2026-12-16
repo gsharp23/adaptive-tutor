@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { SECTIONS, TOPICS } from '../data/exam'
+import { EXAM, SECTIONS, TOPICS } from '../data/exam'
+import { findProduct } from '../lib/products'
 import { isCorrect, needsStepDown } from '../lib/stats'
 import { GREEN, RED } from '../lib/status'
 import { useStore } from '../store'
@@ -219,6 +220,8 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
                 const picked = selected.includes(index)
                 const right = question.correct.includes(index)
                 const tone = right ? GREEN : picked ? RED : null
+                // When an answer choice is a product from the catalog, also say what that product is.
+                const product = findProduct(EXAM.vendor, option.text)
                 return (
                   <div
                     key={index}
@@ -234,6 +237,14 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
                         </span>
                       )}
                     </div>
+                    {product && (
+                      <div className="explain-why">
+                        <b>What it is:</b> {product.purpose}
+                        {product.name.toLowerCase() !== option.text.trim().toLowerCase() && (
+                          <span className="muted"> Now listed as {product.name}.</span>
+                        )}
+                      </div>
+                    )}
                     {option.why && <div className="explain-why">{option.why}</div>}
                   </div>
                 )
