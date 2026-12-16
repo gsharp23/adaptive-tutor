@@ -3,6 +3,8 @@
 export interface Exam {
   id: string
   name: string
+  /** Whose products the exam is about, such as "Google Cloud" or "AWS". Used when Claude writes questions. */
+  vendor: string
 }
 
 export interface Section {
@@ -26,8 +28,11 @@ export interface QuestionOption {
 
 export interface Question {
   id: string
-  /** "exam" is exam level. "stepdown" is an easier question on the same topic. */
-  type: 'exam' | 'stepdown'
+  /**
+   * "exam" is exam level. "stepdown" is an easier question on the same topic.
+   * "drill" is a short product drill question, kept apart from quizzes and exam scores.
+   */
+  type: 'exam' | 'stepdown' | 'drill'
   sectionId: string
   topicId: string
   difficulty: 1 | 2 | 3
@@ -49,6 +54,10 @@ export interface Question {
   importedFrom?: string
   /** True for exam-level questions Claude wrote to support a topic you were under 70% on. */
   support?: boolean
+  /** For questions Claude wrote from a wrong answer's explanation: the question that answer came from. */
+  derivedFrom?: string
+  /** For product drill questions: the exam they were written for, 1 (easy) to 3 (hard), and the right product. */
+  drill?: { examId: string; level: DrillLevel; product: string }
 }
 
 export type QuestionOrigin = 'mine' | 'ai'
@@ -56,7 +65,8 @@ export type QuizBank = QuestionOrigin | 'both'
 
 export type Confidence = 'Confident' | 'Educated guess' | 'Guess'
 export type MissReason = 'Did not know' | 'Guess' | 'Careless'
-export type Mode = 'quiz' | 'review' | 'stepdown' | 'exam'
+export type Mode = 'quiz' | 'review' | 'stepdown' | 'exam' | 'drill'
+export type DrillLevel = 1 | 2 | 3
 
 /** One answer to one question. */
 export interface Attempt {
@@ -114,6 +124,8 @@ export interface AppState {
   quizLength: number
   /** Which bank quizzes draw from: your own questions, AI-generated ones, or both. */
   quizBank: QuizBank
+  /** Product drill difficulty: "auto" moves up as you improve, or a level you fixed yourself. */
+  drillLevel: 'auto' | DrillLevel
 }
 
 export const EMPTY_STATE: AppState = {
@@ -125,4 +137,5 @@ export const EMPTY_STATE: AppState = {
   lastExam: null,
   quizLength: 10,
   quizBank: 'both',
+  drillLevel: 'auto',
 }

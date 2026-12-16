@@ -5,7 +5,7 @@ import { shortDate } from '../lib/dates'
 import { questionHistory, questionOrigin } from '../lib/stats'
 import { statusFor } from '../lib/status'
 import { useStore } from '../store'
-import type { QuestionOrigin } from '../types'
+import type { Question, QuestionOrigin } from '../types'
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -19,14 +19,23 @@ const DEFAULT_FILTERS = {
 
 const sectionName = (id: string) => SECTIONS.find((s) => s.id === id)?.name ?? id
 const topicName = (id: string) => TOPICS.find((t) => t.id === id)?.name ?? id
-const typeLabel = (type: string) => (type === 'exam' ? 'Exam level' : 'Step-down')
+const typeLabel = (type: string) =>
+  type === 'exam' ? 'Exam level' : type === 'drill' ? 'Product drill' : 'Step-down'
+
+/** How many source questions go to Claude in one request when writing questions from wrong answers. */
+const DERIVE_BATCH = 4
+
+/** A question can be "reverse engineered" when it is exam level and a wrong answer has an explanation. */
+const canDerive = (q: Question) =>
+  q.type === 'exam' && q.options.some((option, index) => !q.correct.includes(index) && option.why.trim())
 
 const BANKS: { id: QuestionOrigin; label: string; about: string }[] = [
   { id: 'mine', label: 'My questions', about: 'Questions you supplied through Import.' },
   {
     id: 'ai',
     label: 'AI-generated',
-    about: 'Questions Claude wrote: the built-in samples, the easier step-down questions, and extra questions for topics you are under 70% on.',
+    about:
+      'Questions Claude wrote: the built-in samples, step-down questions, extra questions for weak topics, questions made from wrong answers, and product drill questions.',
   },
 ]
 
@@ -34,13 +43,49 @@ export default function QuestionBank() {
   const [bank, setBank] = useState<QuestionOrigin>('mine')
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [openId, setOpenId] = useState<string | null>(null)
-  const { questions: QUESTIONS, state, update, addQuestions } = useStore()
+  const { questions: QUESTIONS, state, update, addQuestions, deriveQuestions, hasApiKey } = useStore()
   const retired = state.retired
   const [importOpen, setImportOpen] = useState(false)
   const [pasted, setPasted] = useState('')
   const [pastedFrom, setPastedFrom] = useState('')
   const [importing, setImporting] = useState(false)
   const [importNote, setImportNote] = useState<{ ok: boolean; text: string } | null>(null)
+
+  // Writing new questions from wrong answers: what is running, and the last result.
+  const [deriving, setDeriving] = useState<{ ids: string[]; done: number } | null>(null)
+  const [deriveNote, setDeriveNote] = useState<{ ok: boolean; text: string } | null>(null)
+  /** The questions from the latest import, offered for "write questions from the wrong answers". */
+  const [justImported, setJustImported] = useState<string[]>([])
+
+  // Questions that already had new questions written from their wrong answers.
+  const derivedSources = new Set(QUESTIONS.map((q) => q.derivedFrom).filter((id): id is string => !!id))
+
+  /** Sends questions to Claude a few at a time and adds what comes back to the AI-generated bank. */
+  const runDerive = async (ids: string[]) => {
+    if (deriving || ids.length === 0) return
+    setDeriveNote(null)
+    setDeriving({ ids, done: 0 })
+    let added = 0
+    try {
+      for (let start = 0; start < ids.length; start += DERIVE_BATCH) {
+        const written = await deriveQuestions(ids.slice(start, start + DERIVE_BATCH))
+        added += written.length
+        setDeriving({ ids, done: Math.min(start + DERIVE_BATCH, ids.length) })
+      }
+      setDeriveNote({
+        ok: true,
+        text: `Wrote ${added} new ${added === 1 ? 'question' : 'questions'} from the wrong answers of ${ids.length} ${ids.length === 1 ? 'question' : 'questions'}. They are under AI-generated, tagged with the question they came from.`,
+      })
+    } catch (e) {
+      setDeriveNote({
+        ok: false,
+        text: `${added ? `Wrote ${added} new questions, then stopped. ` : ''}${(e as Error).message}`,
+      })
+    } finally {
+      setDeriving(null)
+      setJustImported([])
+    }
+  }
 
   const runImport = async () => {
     setImporting(true)
@@ -49,6 +94,7 @@ export default function QuestionBank() {
       const result = await api.importQuestions({ examName: EXAM.name, sections: SECTIONS, topics: TOPICS, text: pasted, from: pastedFrom })
       addQuestions(result.questions)
       setBank('mine')
+      setJustImported(result.questions.filter(canDerive).map((q) => q.id))
       setPasted('')
       const added = result.questions.length
       const skipped = result.skippedDuplicates
@@ -174,6 +220,17 @@ export default function QuestionBank() {
           />
           {importing && <p className="footnote">Claude is reading your questions. This can take a minute or two.</p>}
           {importNote && <div className={importNote.ok ? 'notice' : 'notice error'}>{importNote.text}</div>}
+          {justImported.length > 0 && !deriving && (
+            <div className="notice derive-offer">
+              <span>
+                Each wrong answer in these questions explains why it is wrong. Claude can turn those into new
+                questions where that answer is the right one, about 3 per question.
+              </span>
+              <button type="button" className="btn" disabled={!hasApiKey} onClick={() => runDerive(justImported)}>
+                Write questions from the wrong answers
+              </button>
+            </div>
+          )}
           <div>
             <button type="button" className="btn-primary" disabled={importing || pasted.trim().length < 40} onClick={runImport}>
               {importing ? 'Importing...' : 'Import'}
@@ -181,6 +238,14 @@ export default function QuestionBank() {
           </div>
         </div>
       )}
+
+      {deriving && (
+        <div className="notice" role="status">
+          Claude is writing new questions from wrong answers: {deriving.done} of {deriving.ids.length}{' '}
+          {deriving.ids.length === 1 ? 'question' : 'questions'} done. This can take a minute or two.
+        </div>
+      )}
+      {deriveNote && <div className={deriveNote.ok ? 'notice' : 'notice error'}>{deriveNote.text}</div>}
 
       <div className="card filters">
         <input
@@ -221,6 +286,7 @@ export default function QuestionBank() {
             <option value="all">All types</option>
             <option value="exam">Exam level</option>
             <option value="stepdown">Step-down</option>
+            <option value="drill">Product drill</option>
           </select>
           {bank === 'mine' && sources.length > 0 && (
             <select aria-label="Source" value={filters.from} onChange={setFilter('from')}>
@@ -265,6 +331,15 @@ export default function QuestionBank() {
                 <span className="tag">{isRetired ? 'Retired' : 'Active'}</span>
                 {q.importedFrom && <span className="tag">From {q.importedFrom}</span>}
                 {q.support && <span className="tag">Written for a weak topic</span>}
+                {q.derivedFrom && (
+                  <span className="muted">
+                    From a wrong answer in{' '}
+                    <button type="button" className="mono-link" onClick={() => openParent(q.derivedFrom!)}>
+                      {q.derivedFrom}
+                    </button>
+                  </span>
+                )}
+                {derivedSources.has(q.id) && <span className="tag">Wrong answers turned into questions</span>}
                 {q.parentId && (
                   <span className="muted">
                     Triggered by{' '}
@@ -276,8 +351,14 @@ export default function QuestionBank() {
               </div>
               <div className="row-text">{q.text}</div>
               <div className="row-meta">
-                <span>{sectionName(q.sectionId)}</span>
-                <span>{topicName(q.topicId)}</span>
+                {q.type === 'drill' ? (
+                  <span>Right product: {q.drill?.product}</span>
+                ) : (
+                  <>
+                    <span>{sectionName(q.sectionId)}</span>
+                    <span>{topicName(q.topicId)}</span>
+                  </>
+                )}
                 <span>
                   My accuracy{' '}
                   <b style={{ color: statusFor(history.percent).fg }}>
@@ -301,6 +382,17 @@ export default function QuestionBank() {
                 <button type="button" className="btn" onClick={() => setOpenId(isOpen ? null : q.id)}>
                   {isOpen ? 'Hide question' : 'View full question'}
                 </button>
+                {canDerive(q) && !q.derivedFrom && !derivedSources.has(q.id) && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!!deriving || !hasApiKey}
+                    title={hasApiKey ? undefined : 'Needs your Claude API key'}
+                    onClick={() => runDerive([q.id])}
+                  >
+                    {deriving?.ids.includes(q.id) ? 'Writing...' : 'Make questions from wrong answers'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-quiet"

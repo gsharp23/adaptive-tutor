@@ -3,6 +3,7 @@ import TopBar from './components/TopBar'
 import Dashboard from './screens/Dashboard'
 import Home from './screens/Home'
 import PracticeExam from './screens/PracticeExam'
+import ProductDrill from './screens/ProductDrill'
 import QuestionBank from './screens/QuestionBank'
 import Quiz from './screens/Quiz'
 import Review from './screens/Review'
@@ -38,6 +39,10 @@ export default function App() {
           </div>
           {screen === 'review' && <Review />}
           {screen === 'stepdown' && <StepDown />}
+          {/* The product drill also stays loaded while hidden, so a set in progress is not lost. */}
+          <div hidden={screen !== 'drill'}>
+            <ProductDrill />
+          </div>
           {screen === 'exam' && <PracticeExam />}
           {screen === 'bank' && <QuestionBank />}
         </div>

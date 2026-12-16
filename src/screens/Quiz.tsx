@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import Bar from '../components/Bar'
 import QuestionCard from '../components/QuestionCard'
 import { SECTIONS, TOPICS } from '../data/exam'
-import { pickQuizQuestions, topicsNeedingSupport } from '../lib/stats'
+import { clockText, pickQuizQuestions, topicsNeedingSupport } from '../lib/stats'
 import { statusFor } from '../lib/status'
+import { useStopwatch } from '../lib/useStopwatch'
 import { useStore } from '../store'
 import type { Question, QuizBank } from '../types'
 
@@ -53,7 +54,7 @@ function BankPicker({ value, onChange }: { value: QuizBank; onChange: (bank: Qui
 }
 
 export default function Quiz() {
-  const { questions, state, update, go, quizInProgress, hasApiKey, writeSupport } = useStore()
+  const { questions, state, update, go, quizInProgress, hasApiKey, writeSupport, screen } = useStore()
   const quizLength = SET_SIZES.includes(state.quizLength) ? state.quizLength : SET_SIZES[0]
   // The questions are chosen once, when the quiz starts.
   const quizBank: QuizBank = BANK_CHOICES.some((c) => c.id === state.quizBank) ? state.quizBank : 'both'
@@ -66,6 +67,9 @@ export default function Quiz() {
   const [index, setIndex] = useState(0)
   const [answered, setAnswered] = useState(false)
   const [log, setLog] = useState<{ sectionId: string; correct: boolean }[]>([])
+
+  // The clock runs while you are on the Quiz screen with questions left, and pauses when you leave it.
+  const [seconds, resetClock] = useStopwatch(screen === 'quiz' && picked.length > 0 && log.length < picked.length)
 
   // Tell the app whether a quiz is under way, so it is not replaced when you come back to it.
   useEffect(() => {
@@ -80,6 +84,7 @@ export default function Quiz() {
     setIndex(0)
     setAnswered(false)
     setLog([])
+    resetClock()
     setSupport({ busy: false, notes: [] })
     supportChecked.current = false
   }
@@ -179,6 +184,9 @@ export default function Quiz() {
             <div className="score-label" style={{ color: status.fg }}>
               {status.label} · {right} of {total} correct
             </div>
+            <div className="score-time">
+              Time {clockText(seconds)} · about {clockText(seconds / total)} per question
+            </div>
           </div>
           <div className="score-note">
             Missed questions join your review queue for tomorrow. Topics under 70% after 5 or more answers
@@ -238,12 +246,18 @@ export default function Quiz() {
             Question {index + 1} of {total}
           </h1>
         </div>
-        {index === 0 && !answered && (
-          <div className="button-row">
-            <BankPicker value={quizBank} onChange={(bank) => changeBank(bank, true)} />
-            <SetSizePicker value={quizLength} onChange={(size) => changeLength(size, true)} />
+        <div className="button-row">
+          {index === 0 && !answered && (
+            <>
+              <BankPicker value={quizBank} onChange={(bank) => changeBank(bank, true)} />
+              <SetSizePicker value={quizLength} onChange={(size) => changeLength(size, true)} />
+            </>
+          )}
+          <div className="exam-timer" role="timer" aria-label="Time on this set">
+            <span className="muted small">Time</span>
+            <span className="timer">{clockText(seconds)}</span>
           </div>
-        )}
+        </div>
       </div>
       <div className="progress" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
         <div className="progress-fill" style={{ width: `${progress}%` }} />

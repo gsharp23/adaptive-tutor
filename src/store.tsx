@@ -6,13 +6,14 @@ import { QUESTIONS as SAMPLE_QUESTIONS } from './data/questions'
 import { TOPIC_EXPLANATIONS } from './data/stepdown'
 import { api } from './lib/api'
 import { addDays, dayString } from './lib/dates'
-import { buildStats, SUPPORT_SET, type Stats } from './lib/stats'
+import { buildStats, DRILL_SET, drillStats, SUPPORT_SET, type Stats } from './lib/stats'
 import type { ScreenId } from './screens'
 import {
   EMPTY_STATE,
   type AppState,
   type Attempt,
   type Confidence,
+  type DrillLevel,
   type MissReason,
   type Mode,
   type Question,
@@ -56,6 +57,10 @@ interface Store {
   startStepDown: (topicId: string, fresh?: boolean) => Promise<void>
   /** Asks Claude for new exam-level questions on a weak topic. Returns the ones added. */
   writeSupport: (topicId: string) => Promise<Question[]>
+  /** Asks Claude to turn the wrong answers of these questions into new questions. Returns the ones added. */
+  deriveQuestions: (questionIds: string[]) => Promise<Question[]>
+  /** Asks Claude for a new set of product drill questions at one level. Returns the ones added. */
+  writeDrill: (level: DrillLevel) => Promise<Question[]>
   exam: ExamSession | null
   setExam: (exam: ExamSession | null) => void
   /** Changes each time a new quiz should start. A quiz in progress is kept when you switch screens. */
@@ -266,6 +271,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [privateQuestions, addQuestions],
   )
 
+  const deriveQuestions = useCallback(
+    async (questionIds: string[]) => {
+      const allQuestions = [...SAMPLE_QUESTIONS, ...privateQuestions]
+      const sources = questionIds
+        .map((id) => allQuestions.find((q) => q.id === id))
+        .filter((q): q is Question => !!q)
+        .map((q) => ({ id: q.id, text: q.text, options: q.options, correct: q.correct }))
+      const result = await api.derive({
+        examName: EXAM.name,
+        vendor: EXAM.vendor,
+        sections: SECTIONS,
+        topics: TOPICS,
+        sources,
+        existing: allQuestions.filter((q) => q.type === 'exam').map((q) => q.text),
+      })
+      addQuestions(result.questions)
+      return result.questions
+    },
+    [privateQuestions, addQuestions],
+  )
+
+  const writeDrill = useCallback(
+    async (level: DrillLevel) => {
+      const allQuestions = [...SAMPLE_QUESTIONS, ...privateQuestions]
+      const drill = drillStats(stateRef.current, allQuestions, EXAM.id)
+      const result = await api.drill({
+        examId: EXAM.id,
+        examName: EXAM.name,
+        vendor: EXAM.vendor,
+        level,
+        count: DRILL_SET,
+        existing: drill.questions.map((q) => q.text),
+        missedProducts: drill.missedProducts,
+        seenProducts: drill.products.map((p) => p.name),
+      })
+      addQuestions(result.questions)
+      return result.questions
+    },
+    [privateQuestions, addQuestions],
+  )
+
   const go = useCallback((next: ScreenId) => {
     if (next === 'stepdown') setStepDownTopic(null)
     if (next === 'quiz' && !quizInProgress.current) setQuizRun((run) => run + 1)
@@ -298,6 +344,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addQuestions,
     startStepDown,
     writeSupport,
+    deriveQuestions,
+    writeDrill,
     exam,
     setExam,
     quizRun,

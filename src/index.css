@@ -1583,3 +1583,51 @@ button:disabled {
   line-height: 1.5;
   resize: vertical;
 }
+
+/* Timer line on results screens */
+.score-time {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Product drill */
+.drill-card {
+  max-width: 1100px;
+}
+
+.drill-why {
+  display: block;
+  margin-top: 8px;
+  padding-left: 25px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-soft);
+  text-align: left;
+}
+
+.option:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.drill-missed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+}
+
+/* The offer to write questions from wrong answers, shown after an import */
+.derive-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.derive-offer span {
+  flex: 1 1 320px;
+}
