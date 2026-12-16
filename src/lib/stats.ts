@@ -1,6 +1,6 @@
 // Turns the raw list of attempts into the numbers shown on screen.
 import { SECTIONS, TOPICS } from '../data/exam'
-import type { AppState, Attempt, Question, QuestionOrigin, StepDown } from '../types'
+import type { AppState, Attempt, Question, QuestionOrigin, QuizBank, StepDown } from '../types'
 import { addDays, dayString } from './dates'
 
 /** A topic needs a step-down when it is under this percent... */
@@ -150,8 +150,14 @@ export function examPool(questions: Question[], state: AppState): Question[] {
  * Every question has a chance, but the chance grows when its topic has low accuracy,
  * when the topic is under the step-down line or stepping back up, when you have never
  * seen the question, and when you got it wrong last time.
+ * `bank` limits the draw to your own questions or to AI-generated ones.
  */
-export function pickQuizQuestions(questions: Question[], state: AppState, count: number): Question[] {
+export function pickQuizQuestions(
+  questions: Question[],
+  state: AppState,
+  count: number,
+  bank: QuizBank = 'both',
+): Question[] {
   const stats = buildStats(state, questions)
   const topics = new Map(stats.topics.map((t) => [t.id, t]))
   const lastCorrect = new Map<string, boolean>()
@@ -174,6 +180,7 @@ export function pickQuizQuestions(questions: Question[], state: AppState, count:
   }
   // Weighted draw without repeats: each question gets a random key that favors higher weights.
   const drawn = examPool(questions, state)
+    .filter((q) => bank === 'both' || questionOrigin(q) === bank)
     .map((q) => ({ q, key: Math.pow(Math.random(), 1 / weight(q)) }))
     .sort((x, y) => y.key - x.key)
     .slice(0, count)

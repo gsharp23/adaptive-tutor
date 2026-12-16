@@ -5,7 +5,7 @@ import { SECTIONS, TOPICS } from '../data/exam'
 import { pickQuizQuestions, topicsNeedingSupport } from '../lib/stats'
 import { statusFor } from '../lib/status'
 import { useStore } from '../store'
-import type { Question } from '../types'
+import type { Question, QuizBank } from '../types'
 
 /** The set sizes you can choose from. */
 const SET_SIZES = [10, 25, 50]
@@ -30,11 +30,34 @@ function SetSizePicker({ value, onChange }: { value: number; onChange: (size: nu
   )
 }
 
+const BANK_CHOICES: { id: QuizBank; label: string }[] = [
+  { id: 'both', label: 'Both' },
+  { id: 'mine', label: 'My questions' },
+  { id: 'ai', label: 'AI-generated' },
+]
+
+/** Lets you choose which question bank a set draws from. */
+function BankPicker({ value, onChange }: { value: QuizBank; onChange: (bank: QuizBank) => void }) {
+  return (
+    <label className="set-size">
+      Questions from
+      <select aria-label="Questions from" value={value} onChange={(e) => onChange(e.target.value as QuizBank)}>
+        {BANK_CHOICES.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 export default function Quiz() {
   const { questions, state, update, go, quizInProgress, hasApiKey, writeSupport } = useStore()
   const quizLength = SET_SIZES.includes(state.quizLength) ? state.quizLength : SET_SIZES[0]
   // The questions are chosen once, when the quiz starts.
-  const [picked, setPicked] = useState<Question[]>(() => pickQuizQuestions(questions, state, quizLength))
+  const quizBank: QuizBank = BANK_CHOICES.some((c) => c.id === state.quizBank) ? state.quizBank : 'both'
+  const [picked, setPicked] = useState<Question[]>(() => pickQuizQuestions(questions, state, quizLength, quizBank))
   const [support, setSupport] = useState<{ busy: boolean; notes: { ok: boolean; text: string }[] }>({
     busy: false,
     notes: [],
@@ -52,8 +75,8 @@ export default function Quiz() {
     }
   }, [index, answered, log.length, picked.length, quizInProgress])
 
-  const restart = (length = quizLength) => {
-    setPicked(pickQuizQuestions(questions, state, length))
+  const restart = (length = quizLength, bank = quizBank) => {
+    setPicked(pickQuizQuestions(questions, state, length, bank))
     setIndex(0)
     setAnswered(false)
     setLog([])
@@ -65,6 +88,12 @@ export default function Quiz() {
   const changeLength = (length: number, redraw: boolean) => {
     update((current) => ({ ...current, quizLength: length }))
     if (redraw) restart(length)
+  }
+
+  /** Saves which bank to draw from. Before the first answer it also redraws the set from that bank. */
+  const changeBank = (bank: QuizBank, redraw: boolean) => {
+    update((current) => ({ ...current, quizBank: bank }))
+    if (redraw) restart(quizLength, bank)
   }
 
   // When a quiz ends, topics under 70% get new exam-level questions written for them.
@@ -109,7 +138,17 @@ export default function Quiz() {
       <div className="card center-card">
         <div className="eyebrow">Quiz</div>
         <h1 className="page-title small">No questions to quiz on yet</h1>
-        <p>Import questions in the Question bank, or restore retired ones, then come back.</p>
+        {quizBank === 'both' ? (
+          <p>Import questions in the Question bank, or restore retired ones, then come back.</p>
+        ) : (
+          <>
+            <p>
+              There are no active exam-level questions in {quizBank === 'mine' ? 'My questions' : 'AI-generated'}.
+              Choose another source, or add questions in the Question bank.
+            </p>
+            <BankPicker value={quizBank} onChange={(bank) => changeBank(bank, true)} />
+          </>
+        )}
         <button type="button" className="btn-primary" onClick={() => go('bank')}>
           Open Question bank
         </button>
@@ -178,6 +217,7 @@ export default function Quiz() {
             Start another quiz
           </button>
           <SetSizePicker value={quizLength} onChange={(size) => changeLength(size, false)} />
+          <BankPicker value={quizBank} onChange={(bank) => changeBank(bank, false)} />
           <button type="button" className="btn" onClick={() => go('dashboard')}>
             Back to dashboard
           </button>
@@ -198,15 +238,22 @@ export default function Quiz() {
             Question {index + 1} of {total}
           </h1>
         </div>
-        {index === 0 && !answered && <SetSizePicker value={quizLength} onChange={(size) => changeLength(size, true)} />}
+        {index === 0 && !answered && (
+          <div className="button-row">
+            <BankPicker value={quizBank} onChange={(bank) => changeBank(bank, true)} />
+            <SetSizePicker value={quizLength} onChange={(size) => changeLength(size, true)} />
+          </div>
+        )}
       </div>
       <div className="progress" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
         <div className="progress-fill" style={{ width: `${progress}%` }} />
       </div>
       {total < quizLength && (
         <p className="footnote gap">
-          Your bank has {total} active exam-level questions, so this quiz is {total} long. Import more to get
-          full {quizLength}-question quizzes.
+          {quizBank === 'both' ? 'Your bank has' : quizBank === 'mine' ? 'My questions has' : 'AI-generated has'}{' '}
+          {total} active exam-level {total === 1 ? 'question' : 'questions'}, so this quiz is {total} long.
+          {quizBank === 'both' ? ' Import more' : ' Add more or choose Both'} to get full {quizLength}-question
+          quizzes.
         </p>
       )}
       <QuestionCard

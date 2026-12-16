@@ -52,6 +52,7 @@ export interface Question {
 }
 
 export type QuestionOrigin = 'mine' | 'ai'
+export type QuizBank = QuestionOrigin | 'both'
 
 export type Confidence = 'Confident' | 'Educated guess' | 'Guess'
 export type MissReason = 'Did not know' | 'Guess' | 'Careless'
@@ -111,6 +112,8 @@ export interface AppState {
   lastExam: ExamResult | null
   /** How many questions you chose to do in one quiz set. */
   quizLength: number
+  /** Which bank quizzes draw from: your own questions, AI-generated ones, or both. */
+  quizBank: QuizBank
 }
 
 export const EMPTY_STATE: AppState = {
@@ -121,4 +124,5 @@ export const EMPTY_STATE: AppState = {
   examDate: null,
   lastExam: null,
   quizLength: 10,
+  quizBank: 'both',
 }
