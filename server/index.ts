@@ -80,7 +80,7 @@ app.post('/api/import', async (req, res) => {
     const known = new Set(existing.map((q) => q.text.trim().toLowerCase()))
     const fresh = imported.filter((q) => !known.has(q.text.trim().toLowerCase()))
 
-    // Imported questions are numbered from Q-1001 so they never clash with the samples.
+    // Imported questions are numbered from Q-1001.
     let next =
       Math.max(1000, ...existing.filter((q) => q.id.startsWith('Q-')).map((q) => Number(q.id.slice(2)) || 0)) + 1
     const questions: Question[] = fresh.map((q) => ({

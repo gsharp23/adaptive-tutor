@@ -245,7 +245,7 @@ export function isCorrect(question: Question, selected: number[]): boolean {
 
 /**
  * Says which bank a question belongs to: "mine" for questions you supplied through Import,
- * "ai" for ones Claude wrote (the built-in samples and step-down questions).
+ * "ai" for ones Claude wrote (step-down, weak-topic, wrong-answer and product drill questions).
  * Questions saved before this label existed are sorted by their ID: imports start at Q-1001.
  */
 export function questionOrigin(q: Question): QuestionOrigin {
