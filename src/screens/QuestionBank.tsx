@@ -35,7 +35,7 @@ const BANKS: { id: QuestionOrigin; label: string; about: string }[] = [
     id: 'ai',
     label: 'AI-generated',
     about:
-      'Questions Claude wrote: the built-in samples, step-down questions, extra questions for weak topics, questions made from wrong answers, and product drill questions.',
+      'Questions Claude wrote: step-down questions, extra questions for weak topics, questions made from wrong answers, and product drill questions.',
   },
 ]
 

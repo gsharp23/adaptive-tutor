@@ -67,6 +67,6 @@ Delete `private/state.json` to reset your progress.
 ## What is in this folder
 
 - `src/` is the app (React + TypeScript). `src/screens/` has one file per screen.
-- `src/data/` has the exam blueprint (sections, weights, topics) and the sample questions.
+- `src/data/` has the exam blueprint (sections, weights, topics) and the list of built-in questions, which is empty.
 - `server/` is the small backend. `server/ai.ts` holds everything sent to Claude.
 - `design/` is the design spec and handoff notes the app is built to match.
