@@ -1,10 +1,12 @@
 import { EXAM } from '../data/exam'
 import { dayString, daysBetween } from '../lib/dates'
+import { examDateOf } from '../lib/perExam'
 import { useStore } from '../store'
 
 export default function Home() {
   const { stats, state, go } = useStore()
-  const daysLeft = state.examDate ? daysBetween(dayString(), state.examDate) : null
+  const examDate = examDateOf(state)
+  const daysLeft = examDate ? daysBetween(dayString(), examDate) : null
 
   return (
     <div className="stack wide-gap">

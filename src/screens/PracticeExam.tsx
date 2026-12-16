@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import Bar from '../components/Bar'
 import { BankPicker, SetSizePicker } from '../components/SetPickers'
-import { SECTIONS, TOPICS } from '../data/exam'
+import { EXAM, SECTIONS, TOPICS } from '../data/exam'
 import { addDays, dayString, shortDate } from '../lib/dates'
+import { lastExamOf, withLastExam } from '../lib/perExam'
 import { BANK_CHOICES, SET_SIZES } from '../lib/sets'
 import { examPool, isCorrect, pickExamQuestions, questionOrigin } from '../lib/stats'
 import { GREEN, RED, YELLOW } from '../lib/status'
@@ -57,17 +58,15 @@ export default function PracticeExam() {
       const reviews = { ...s.reviews }
       // Every missed question goes to review tomorrow.
       for (const id of missedIds) reviews[id] = { interval: 1, due: addDays(today, 1), lastMissed: today }
-      return {
-        ...s,
-        attempts: [...s.attempts, ...attempts],
-        reviews,
-        lastExam: {
+      return withLastExam(
+        { ...s, attempts: [...s.attempts, ...attempts], reviews },
+        {
           at,
           questionIds: exam.questionIds,
           correctIds,
           minutesUsed: Math.max(1, Math.round((Date.now() - exam.startedAt) / 60000)),
         },
-      }
+      )
     })
     setExam(null)
     setShowResults(true)
@@ -228,7 +227,7 @@ export default function PracticeExam() {
   }
 
   // ---- Results ----
-  const last = state.lastExam
+  const last = lastExamOf(state)
   if (showResults && last) {
     const total = last.questionIds.length
     const right = last.correctIds.length
@@ -257,7 +256,7 @@ export default function PracticeExam() {
             <span className="result-pill" style={{ background: estimate.color.bg, color: estimate.color.fg }}>
               Pass estimate: {estimate.label}
             </span>
-            <p>Google does not publish a passing score. This estimate treats 80% as a safe target.</p>
+            <p>{EXAM.passNote ?? 'This estimate treats 80% as a safe target.'}</p>
           </div>
         </div>
         <div className="card pad">

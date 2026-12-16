@@ -35,24 +35,30 @@ export function addQuestions(added: Question[]): void {
   writeJson(QUESTIONS_FILE, [...loadQuestions(), ...added])
 }
 
-/**
- * Your study notes: every .txt or .md file in private/notes.
- * Claude uses them as a reference when it writes supporting questions. They never leave this
- * computer except as part of that request to Claude.
- */
-export function loadNotes(): string {
-  const dir = path.join(DATA_DIR, 'notes')
+/** Reads every .txt or .md file directly inside one folder, in name order. */
+function readNotesIn(dir: string): string[] {
   try {
     return fs
       .readdirSync(dir)
       .filter((name) => /\.(txt|md)$/i.test(name))
       .sort()
       .map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))
-      .join('\n\n')
-      .slice(0, 120_000)
   } catch {
-    return ''
+    return []
   }
+}
+
+/**
+ * Your study notes for one exam: every .txt or .md file in private/notes/<exam id>.
+ * Files placed straight in private/notes belong to the first exam, which is where they
+ * went before the app had more than one exam. Claude uses the notes as a reference when it
+ * writes questions. They never leave this computer except as part of that request to Claude.
+ */
+export function loadNotes(examId: string, isFirstExam: boolean): string {
+  const dir = path.join(DATA_DIR, 'notes')
+  const safeId = examId.replace(/[^a-z0-9-]/gi, '')
+  const files = [...(isFirstExam ? readNotesIn(dir) : []), ...(safeId ? readNotesIn(path.join(dir, safeId)) : [])]
+  return files.join('\n\n').slice(0, 120_000)
 }
 
 export function loadState(): AppState {

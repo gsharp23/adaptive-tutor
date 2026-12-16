@@ -12,6 +12,8 @@ export default function StepDown() {
   // No topic chosen yet: list the topics that need one.
   const inProgress = Object.values(state.stepdowns)
     .filter((s) => s.step < 3 && !stats.focus.some((f) => f.id === s.topicId))
+    // Step-downs for another exam's topics stay hidden until you switch back to that exam.
+    .filter((s) => stats.topics.some((t) => t.id === s.topicId))
     .map((s) => ({ ...stats.topics.find((t) => t.id === s.topicId)!, stepdown: s }))
   const list = [...stats.focus, ...inProgress]
 
