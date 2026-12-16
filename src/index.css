@@ -853,6 +853,27 @@ button:disabled {
   border-radius: 3px;
 }
 
+/* The "Questions per set" picker on the Quiz screen. */
+.set-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.set-size select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .q-layout {
   display: flex;
   flex-wrap: wrap;

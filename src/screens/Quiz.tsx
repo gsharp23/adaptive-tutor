@@ -17,7 +17,7 @@ const topicName = (id: string) => TOPICS.find((t) => t.id === id)?.name ?? id
 /** Lets you choose how many questions are in a set. */
 function SetSizePicker({ value, onChange }: { value: number; onChange: (size: number) => void }) {
   return (
-    <label className="footnote" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+    <label className="set-size">
       Questions per set
       <select aria-label="Questions per set" value={value} onChange={(e) => onChange(Number(e.target.value))}>
         {SET_SIZES.map((size) => (

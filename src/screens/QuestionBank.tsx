@@ -135,6 +135,8 @@ export default function QuestionBank() {
             onClick={() => {
               setBank(b.id)
               setOpenId(null)
+              // The Source filter only applies to My questions, so clear it when switching banks.
+              setFilters({ ...filters, from: 'all' })
             }}
           >
             {b.label}
