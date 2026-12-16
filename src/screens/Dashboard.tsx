@@ -16,7 +16,7 @@ export default function Dashboard() {
   ] as const
 
   return (
-    <div className="stack wide-gap">
+    <div className="stack wide-gap dash">
       <div className="page-head">
         <div>
           <div className="eyebrow">Dashboard</div>
@@ -70,6 +70,8 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <div className="dash-body">
+      <div className="dash-main">
       <div className="two-col">
         <div className="card pad">
           <div className="card-head">
@@ -131,7 +133,9 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="two-col narrow-cols">
+      </div>
+
+      <div className="two-col narrow-cols dash-rail">
         <div className="card pad">
           <h2 className="tight">Review schedule</h2>
           <p className="card-sub">Missed questions come back after 1, 3, then 7 days.</p>
@@ -183,6 +187,7 @@ export default function Dashboard() {
             })}
           </div>
         </div>
+      </div>
       </div>
     </div>
   )

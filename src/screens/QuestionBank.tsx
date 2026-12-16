@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { EXAM, SECTIONS, TOPICS } from '../data/exam'
 import { api } from '../lib/api'
 import { shortDate } from '../lib/dates'
-import { questionHistory } from '../lib/stats'
+import { questionHistory, questionOrigin } from '../lib/stats'
 import { statusFor } from '../lib/status'
 import { useStore } from '../store'
+import type { QuestionOrigin } from '../types'
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -19,7 +20,17 @@ const sectionName = (id: string) => SECTIONS.find((s) => s.id === id)?.name ?? i
 const topicName = (id: string) => TOPICS.find((t) => t.id === id)?.name ?? id
 const typeLabel = (type: string) => (type === 'exam' ? 'Exam level' : 'Step-down')
 
+const BANKS: { id: QuestionOrigin; label: string; about: string }[] = [
+  { id: 'mine', label: 'My questions', about: 'Questions you supplied through Import.' },
+  {
+    id: 'ai',
+    label: 'AI-generated',
+    about: 'Questions Claude wrote: the built-in samples and the easier step-down questions.',
+  },
+]
+
 export default function QuestionBank() {
+  const [bank, setBank] = useState<QuestionOrigin>('mine')
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [openId, setOpenId] = useState<string | null>(null)
   const { questions: QUESTIONS, state, update, addQuestions } = useStore()
@@ -35,6 +46,7 @@ export default function QuestionBank() {
     try {
       const result = await api.importQuestions({ examName: EXAM.name, sections: SECTIONS, topics: TOPICS, text: pasted })
       addQuestions(result.questions)
+      setBank('mine')
       setPasted('')
       const added = result.questions.length
       const skipped = result.skippedDuplicates
@@ -61,7 +73,10 @@ export default function QuestionBank() {
   )
 
   const needle = filters.search.trim().toLowerCase()
+  const counts = { mine: 0, ai: 0 }
+  for (const q of QUESTIONS) counts[questionOrigin(q)]++
   const rows = QUESTIONS.filter((q) => {
+    if (questionOrigin(q) !== bank) return false
     const isRetired = !!retired[q.id]
     if (filters.status === 'active' && isRetired) return false
     if (filters.status === 'retired' && !isRetired) return false
@@ -77,6 +92,9 @@ export default function QuestionBank() {
   })
 
   const openParent = (parentId: string) => {
+    // The parent may live in the other bank, so switch to wherever it is.
+    const parent = QUESTIONS.find((q) => q.id === parentId)
+    if (parent) setBank(questionOrigin(parent))
     setFilters({ ...DEFAULT_FILTERS, search: parentId, status: 'all' })
     setOpenId(parentId)
   }
@@ -99,6 +117,26 @@ export default function QuestionBank() {
           </button>
         </div>
       </div>
+
+      <div className="bank-tabs" role="tablist" aria-label="Question banks">
+        {BANKS.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            role="tab"
+            className="bank-tab"
+            aria-selected={bank === b.id}
+            onClick={() => {
+              setBank(b.id)
+              setOpenId(null)
+            }}
+          >
+            {b.label}
+            <span className="count">{counts[b.id]}</span>
+          </button>
+        ))}
+      </div>
+      <p className="footnote">{BANKS.find((b) => b.id === bank)!.about}</p>
 
       {importOpen && (
         <div className="card filters">
@@ -176,7 +214,15 @@ export default function QuestionBank() {
         </div>
       </div>
 
-      {rows.length === 0 && <div className="card empty">No questions match these filters.</div>}
+      {rows.length === 0 && (
+        <div className="card empty">
+          {counts[bank] > 0
+            ? 'No questions match these filters.'
+            : bank === 'mine'
+              ? 'You have not added any questions yet. Use Import questions to paste in your own.'
+              : 'No AI-generated questions yet.'}
+        </div>
+      )}
 
       <div className="rows">
         {rows.map((q) => {

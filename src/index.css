@@ -271,6 +271,35 @@ select {
 }
 
 /* Question bank */
+.bank-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bank-tab {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bank-tab[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.bank-tab .count {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 .filters {
   padding: 16px;
   display: flex;
@@ -604,6 +633,33 @@ button:disabled {
 }
 
 /* Dashboard */
+/* The dashboard uses the full window width. On wide screens the review
+   schedule and miss reasons move into a right-hand column. */
+.content:has(.dash) {
+  max-width: none;
+}
+
+.dash-body,
+.dash-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+@media (min-width: 1700px) {
+  .dash-body {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(380px, 1fr);
+    align-items: start;
+  }
+
+  .dash-body .two-col.dash-rail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -803,6 +859,76 @@ button:disabled {
   align-items: flex-start;
 }
 
+/* Quiz and Review use the full window width: the question on the left,
+   the explanation and the tutor in a column on the right. */
+.content:has(.q-layout.answer-layout) {
+  max-width: none;
+}
+
+.q-layout.answer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .q-layout.answer-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
+  }
+}
+
+.q-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.explain {
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.explain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.explain-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.explain-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.explain-option {
+  flex: 1 1 160px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.explain-why {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.explain-source {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
 .q-card {
   flex: 999 1 520px;
   min-width: 0;
@@ -887,13 +1013,6 @@ button:disabled {
 .option-tag {
   font-size: 12px;
   font-weight: 600;
-}
-
-.option-why {
-  padding-left: 25px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-soft);
 }
 
 .q-section {
@@ -1010,6 +1129,10 @@ button:disabled {
 }
 
 /* Tutor */
+.q-side .tutor {
+  flex: none;
+}
+
 .tutor {
   flex: 1 1 280px;
   min-width: 0;

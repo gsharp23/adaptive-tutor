@@ -1,6 +1,6 @@
 // Turns the raw list of attempts into the numbers shown on screen.
 import { SECTIONS, TOPICS } from '../data/exam'
-import type { AppState, Attempt, Question, StepDown } from '../types'
+import type { AppState, Attempt, Question, QuestionOrigin, StepDown } from '../types'
 import { addDays, dayString } from './dates'
 
 /** A topic needs a step-down when it is under this percent... */
@@ -204,4 +204,15 @@ export function isCorrect(question: Question, selected: number[]): boolean {
   return (
     selected.length === question.correct.length && selected.every((i) => question.correct.includes(i))
   )
+}
+
+/**
+ * Says which bank a question belongs to: "mine" for questions you supplied through Import,
+ * "ai" for ones Claude wrote (the built-in samples and step-down questions).
+ * Questions saved before this label existed are sorted by their ID: imports start at Q-1001.
+ */
+export function questionOrigin(q: Question): QuestionOrigin {
+  if (q.origin) return q.origin
+  if (q.type === 'exam' && Number(q.id.slice(2)) > 1000) return 'mine'
+  return 'ai'
 }

@@ -25,7 +25,7 @@ interface Props {
 
 /**
  * One exam-level question: pick an answer, say how sure you are, submit,
- * then see why each option is right or wrong. Used by Quiz and Review.
+ * then see why each option is right or wrong in the panel on the right. Used by Quiz and Review.
  */
 export default function QuestionCard({ question, mode, nextLabel, onSubmitted, onNext }: Props) {
   const { recordAttempt, setMissReason, stats, openStepDown } = useStore()
@@ -79,7 +79,7 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
   const canNext = submitted && (!missed || reason !== null)
 
   return (
-    <div className="q-layout">
+    <div className="q-layout answer-layout">
       <div className="card q-card">
         <div className="q-meta">
           <span>{submitted ? `${section?.name} · ${topic?.name}` : 'Topic hidden until you answer'}</span>
@@ -123,7 +123,6 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
                     {tag}
                   </span>
                 </span>
-                {submitted && option.why && <span className="option-why">{option.why}</span>}
               </button>
             )
           })}
@@ -163,14 +162,6 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
               >
                 {correct ? 'Correct' : 'Not quite'}
               </span>
-              {question.source && (
-                <span className="muted">
-                  Source:{' '}
-                  <a href={question.source.url} target="_blank" rel="noopener">
-                    {question.source.title}
-                  </a>
-                </span>
-              )}
             </div>
 
             {missed && (
@@ -216,7 +207,50 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
         )}
       </div>
 
-      <TutorPanel question={question} submitted={submitted} selected={selected} />
+      <div className="q-side">
+        <div className="card explain" aria-live="polite">
+          <h2 className="tight">Explanation</h2>
+          {!submitted && (
+            <p className="tutor-note">Why each option is right or wrong shows here after you submit your answer.</p>
+          )}
+          {submitted && (
+            <div className="explain-list">
+              {question.options.map((option, index) => {
+                const picked = selected.includes(index)
+                const right = question.correct.includes(index)
+                const tone = right ? GREEN : picked ? RED : null
+                return (
+                  <div
+                    key={index}
+                    className="explain-item"
+                    style={tone ? { borderColor: tone.bar, background: tone.bg } : undefined}
+                  >
+                    <div className="explain-head">
+                      <span className="option-key">{'ABCDEF'[index]}</span>
+                      <span className="explain-option">{option.text}</span>
+                      {(right || picked) && (
+                        <span className="option-tag" style={{ color: tone?.fg }}>
+                          {right ? (picked ? 'Your answer, correct' : 'Correct answer') : 'Your answer'}
+                        </span>
+                      )}
+                    </div>
+                    {option.why && <div className="explain-why">{option.why}</div>}
+                  </div>
+                )
+              })}
+              {question.source && (
+                <div className="muted explain-source">
+                  Source:{' '}
+                  <a href={question.source.url} target="_blank" rel="noopener">
+                    {question.source.title}
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <TutorPanel question={question} submitted={submitted} selected={selected} />
+      </div>
     </div>
   )
 }
