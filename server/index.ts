@@ -11,10 +11,11 @@ import {
   importQuestions,
   TutorError,
   writeStepDown,
+  writeSupportQuestions,
   type ChatMessage,
   type MissedQuestion,
 } from './ai.ts'
-import { addQuestions, loadQuestions, loadState, saveState } from './storage.ts'
+import { addQuestions, loadNotes, loadQuestions, loadState, saveState } from './storage.ts'
 
 const app = express()
 app.use(express.json({ limit: '5mb' }))
@@ -52,12 +53,15 @@ app.put('/api/state', (req, res) => {
 app.post('/api/import', async (req, res) => {
   try {
     requireKey()
-    const { examName, sections, topics, text } = req.body as {
+    const { examName, sections, topics, text, from } = req.body as {
       examName: string
       sections: Section[]
       topics: Topic[]
       text: string
+      /** Where the pasted questions came from, such as "Udemy mock exam 2". */
+      from?: string
     }
+    const importedFrom = (from ?? '').trim().slice(0, 80)
     if (!text || text.trim().length < 40) {
       throw new TutorError('Paste at least one full question with its answer choices.', 400)
     }
@@ -75,7 +79,7 @@ app.post('/api/import', async (req, res) => {
 
     // Imported questions are numbered from Q-1001 so they never clash with the samples.
     let next =
-      Math.max(1000, ...existing.filter((q) => q.type === 'exam').map((q) => Number(q.id.slice(2)) || 0)) + 1
+      Math.max(1000, ...existing.filter((q) => q.id.startsWith('Q-')).map((q) => Number(q.id.slice(2)) || 0)) + 1
     const questions: Question[] = fresh.map((q) => ({
       ...q,
       id: `Q-${String(next++).padStart(4, '0')}`,
@@ -83,6 +87,7 @@ app.post('/api/import', async (req, res) => {
       parentId: null,
       status: 'active',
       origin: 'mine',
+      ...(importedFrom ? { importedFrom } : {}),
       sectionId: topics.find((t) => t.id === q.topicId)!.sectionId,
     }))
     addQuestions(questions)
@@ -145,6 +150,55 @@ app.post('/api/stepdown', async (req, res) => {
     }))
     addQuestions(questions)
     res.json({ explanation: set.explanation, questions })
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+// Write new exam-level questions for a topic you are under 70% on, using your study notes.
+app.post('/api/support', async (req, res) => {
+  try {
+    requireKey()
+    const body = req.body as {
+      examName: string
+      section: Section
+      topic: Topic
+      accuracy: number
+      missed: MissedQuestion[]
+      existing: string[]
+      count: number
+    }
+    const written = await writeSupportQuestions({
+      examName: body.examName,
+      sectionName: body.section.name,
+      topicName: body.topic.name,
+      accuracy: body.accuracy,
+      missed: body.missed,
+      existing: body.existing,
+      notes: loadNotes(),
+      count: Math.min(Math.max(Math.round(body.count) || 5, 1), 10),
+    })
+
+    const saved = loadQuestions()
+    const known = new Set([...body.existing, ...saved.map((q) => q.text)].map((t) => t.trim().toLowerCase()))
+    const fresh = written.filter((q) => !known.has(q.text.trim().toLowerCase()))
+
+    // Supporting questions are numbered A-0001 onward, so they never clash with yours (Q-) or step-downs (S-).
+    let next = Math.max(0, ...saved.filter((q) => q.id.startsWith('A-')).map((q) => Number(q.id.slice(2)) || 0)) + 1
+    const questions: Question[] = fresh.map((q) => ({
+      ...q,
+      id: `A-${String(next++).padStart(4, '0')}`,
+      type: 'exam',
+      sectionId: body.section.id,
+      topicId: body.topic.id,
+      parentId: null,
+      source: null,
+      status: 'active',
+      origin: 'ai',
+      support: true,
+    }))
+    addQuestions(questions)
+    res.json({ questions })
   } catch (error) {
     sendError(res, error)
   }

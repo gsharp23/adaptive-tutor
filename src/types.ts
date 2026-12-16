@@ -45,6 +45,10 @@ export interface Question {
    * "ai" is one Claude wrote. Older saved questions may not have this set.
    */
   origin?: QuestionOrigin
+  /** For questions you imported: where they came from, such as "Udemy mock exam 2". */
+  importedFrom?: string
+  /** True for exam-level questions Claude wrote to support a topic you were under 70% on. */
+  support?: boolean
 }
 
 export type QuestionOrigin = 'mine' | 'ai'
@@ -105,6 +109,8 @@ export interface AppState {
   retired: Record<string, boolean>
   examDate: string | null
   lastExam: ExamResult | null
+  /** How many questions you chose to do in one quiz set. */
+  quizLength: number
 }
 
 export const EMPTY_STATE: AppState = {
@@ -114,4 +120,5 @@ export const EMPTY_STATE: AppState = {
   retired: {},
   examDate: null,
   lastExam: null,
+  quizLength: 10,
 }
