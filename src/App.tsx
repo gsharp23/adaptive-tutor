@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
 import PlaceholderScreen from './components/PlaceholderScreen'
+import QuestionBank from './screens/QuestionBank'
 import { SCREENS, type ScreenId } from './screens'
 
 export default function App() {
@@ -14,7 +15,7 @@ export default function App() {
       <main className="main">
         <TopBar />
         <div className="content">
-          <PlaceholderScreen screen={screen} />
+          {current === 'bank' ? <QuestionBank /> : <PlaceholderScreen screen={screen} />}
         </div>
       </main>
     </div>
