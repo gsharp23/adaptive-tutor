@@ -25,5 +25,6 @@ export const api = {
   importQuestions: (body: unknown) =>
     call<{ questions: Question[]; skippedDuplicates: number }>('/api/import', 'POST', body),
   stepDown: (body: unknown) => call<{ explanation: string[]; questions: Question[] }>('/api/stepdown', 'POST', body),
+  support: (body: unknown) => call<{ questions: Question[] }>('/api/support', 'POST', body),
   tutor: (body: unknown) => call<{ reply: string }>('/api/tutor', 'POST', body),
 }

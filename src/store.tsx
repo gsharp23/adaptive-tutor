@@ -6,7 +6,7 @@ import { QUESTIONS as SAMPLE_QUESTIONS } from './data/questions'
 import { TOPIC_EXPLANATIONS } from './data/stepdown'
 import { api } from './lib/api'
 import { addDays, dayString } from './lib/dates'
-import { buildStats, type Stats } from './lib/stats'
+import { buildStats, SUPPORT_SET, type Stats } from './lib/stats'
 import type { ScreenId } from './screens'
 import {
   EMPTY_STATE,
@@ -54,6 +54,8 @@ interface Store {
   update: (change: (state: AppState) => AppState) => void
   addQuestions: (questions: Question[]) => void
   startStepDown: (topicId: string, fresh?: boolean) => Promise<void>
+  /** Asks Claude for new exam-level questions on a weak topic. Returns the ones added. */
+  writeSupport: (topicId: string) => Promise<Question[]>
   exam: ExamSession | null
   setExam: (exam: ExamSession | null) => void
   /** Changes each time a new quiz should start. A quiz in progress is kept when you switch screens. */
@@ -228,6 +230,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [privateQuestions, addQuestions, update],
   )
 
+  const writeSupport = useCallback(
+    async (topicId: string) => {
+      const current = stateRef.current
+      const topic = TOPICS.find((t) => t.id === topicId)!
+      const section = SECTIONS.find((s) => s.id === topic.sectionId)!
+      const allQuestions = [...SAMPLE_QUESTIONS, ...privateQuestions]
+      const topicQuestions = allQuestions.filter((q) => q.topicId === topicId && q.type === 'exam')
+      const misses = current.attempts.filter(
+        (a) => !a.correct && a.mode !== 'stepdown' && topicQuestions.some((q) => q.id === a.questionId),
+      )
+      const missedIds = [...new Set(misses.map((a) => a.questionId))].slice(-8)
+      const result = await api.support({
+        examName: EXAM.name,
+        section,
+        topic,
+        accuracy: buildStats(current, allQuestions).topics.find((t) => t.id === topicId)?.percent ?? 0,
+        missed: missedIds.map((id) => {
+          const q = allQuestions.find((x) => x.id === id)!
+          const mine = misses.filter((a) => a.questionId === id)
+          return {
+            text: q.text,
+            options: q.options.map((o) => o.text),
+            correct: q.correct,
+            wrongPicks: mine.map((a) => a.selected),
+            reasons: mine.map((a) => a.missReason).filter(Boolean),
+          }
+        }),
+        existing: topicQuestions.map((q) => q.text),
+        count: SUPPORT_SET,
+      })
+      addQuestions(result.questions)
+      return result.questions
+    },
+    [privateQuestions, addQuestions],
+  )
+
   const go = useCallback((next: ScreenId) => {
     if (next === 'stepdown') setStepDownTopic(null)
     if (next === 'quiz' && !quizInProgress.current) setQuizRun((run) => run + 1)
@@ -259,6 +297,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     update,
     addQuestions,
     startStepDown,
+    writeSupport,
     exam,
     setExam,
     quizRun,

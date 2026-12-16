@@ -35,6 +35,26 @@ export function addQuestions(added: Question[]): void {
   writeJson(QUESTIONS_FILE, [...loadQuestions(), ...added])
 }
 
+/**
+ * Your study notes: every .txt or .md file in private/notes.
+ * Claude uses them as a reference when it writes supporting questions. They never leave this
+ * computer except as part of that request to Claude.
+ */
+export function loadNotes(): string {
+  const dir = path.join(DATA_DIR, 'notes')
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((name) => /\.(txt|md)$/i.test(name))
+      .sort()
+      .map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))
+      .join('\n\n')
+      .slice(0, 120_000)
+  } catch {
+    return ''
+  }
+}
+
 export function loadState(): AppState {
   return { ...EMPTY_STATE, ...readJson<Partial<AppState>>(STATE_FILE, {}) }
 }

@@ -14,6 +14,7 @@ const DEFAULT_FILTERS = {
   difficulty: 'all',
   type: 'all',
   status: 'active',
+  from: 'all',
 }
 
 const sectionName = (id: string) => SECTIONS.find((s) => s.id === id)?.name ?? id
@@ -25,7 +26,7 @@ const BANKS: { id: QuestionOrigin; label: string; about: string }[] = [
   {
     id: 'ai',
     label: 'AI-generated',
-    about: 'Questions Claude wrote: the built-in samples and the easier step-down questions.',
+    about: 'Questions Claude wrote: the built-in samples, the easier step-down questions, and extra questions for topics you are under 70% on.',
   },
 ]
 
@@ -37,6 +38,7 @@ export default function QuestionBank() {
   const retired = state.retired
   const [importOpen, setImportOpen] = useState(false)
   const [pasted, setPasted] = useState('')
+  const [pastedFrom, setPastedFrom] = useState('')
   const [importing, setImporting] = useState(false)
   const [importNote, setImportNote] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -44,7 +46,7 @@ export default function QuestionBank() {
     setImporting(true)
     setImportNote(null)
     try {
-      const result = await api.importQuestions({ examName: EXAM.name, sections: SECTIONS, topics: TOPICS, text: pasted })
+      const result = await api.importQuestions({ examName: EXAM.name, sections: SECTIONS, topics: TOPICS, text: pasted, from: pastedFrom })
       addQuestions(result.questions)
       setBank('mine')
       setPasted('')
@@ -72,6 +74,9 @@ export default function QuestionBank() {
     (t) => filters.section === 'all' || t.sectionId === filters.section,
   )
 
+  // The places your imported questions came from, for the Source filter.
+  const sources = [...new Set(QUESTIONS.map((q) => q.importedFrom).filter((name): name is string => !!name))].sort()
+
   const needle = filters.search.trim().toLowerCase()
   const counts = { mine: 0, ai: 0 }
   for (const q of QUESTIONS) counts[questionOrigin(q)]++
@@ -84,6 +89,7 @@ export default function QuestionBank() {
     if (filters.topic !== 'all' && q.topicId !== filters.topic) return false
     if (filters.difficulty !== 'all' && String(q.difficulty) !== filters.difficulty) return false
     if (filters.type !== 'all' && q.type !== filters.type) return false
+    if (filters.from !== 'all' && (q.importedFrom ?? '') !== filters.from) return false
     if (needle) {
       const haystack = `${q.text} ${q.id} ${topicName(q.topicId)}`.toLowerCase()
       if (!haystack.includes(needle)) return false
@@ -148,6 +154,14 @@ export default function QuestionBank() {
             and tags each one with a section and topic. About 20 questions at a time works best. Imported
             questions are saved only on this computer, never to GitHub.
           </p>
+          <input
+            className="search"
+            aria-label="Where these questions are from"
+            placeholder="Where are these from? For example: Udemy mock exam 2"
+            value={pastedFrom}
+            maxLength={80}
+            onChange={(e) => setPastedFrom(e.target.value)}
+          />
           <textarea
             id="import-text"
             className="import-box"
@@ -206,6 +220,17 @@ export default function QuestionBank() {
             <option value="exam">Exam level</option>
             <option value="stepdown">Step-down</option>
           </select>
+          {bank === 'mine' && sources.length > 0 && (
+            <select aria-label="Source" value={filters.from} onChange={setFilter('from')}>
+              <option value="all">Any source</option>
+              {sources.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              <option value="">No source recorded</option>
+            </select>
+          )}
           <select aria-label="Status" value={filters.status} onChange={setFilter('status')}>
             <option value="active">Active</option>
             <option value="retired">Retired</option>
@@ -236,6 +261,8 @@ export default function QuestionBank() {
                 <span className="tag">{typeLabel(q.type)}</span>
                 <span className="tag">Level {q.difficulty}</span>
                 <span className="tag">{isRetired ? 'Retired' : 'Active'}</span>
+                {q.importedFrom && <span className="tag">From {q.importedFrom}</span>}
+                {q.support && <span className="tag">Written for a weak topic</span>}
                 {q.parentId && (
                   <span className="muted">
                     Triggered by{' '}
