@@ -1,6 +1,6 @@
 // Turns the raw list of attempts into the numbers shown on screen.
 import { SECTIONS, TOPICS } from '../data/exam'
-import type { AppState, Attempt, Question, QuestionOrigin, StepDown } from '../types'
+import type { AppState, Attempt, Question, QuestionOrigin, QuizBank, StepDown } from '../types'
 import { addDays, dayString } from './dates'
 
 /** A topic needs a step-down when it is under this percent... */
@@ -146,28 +146,65 @@ export function examPool(questions: Question[], state: AppState): Question[] {
 }
 
 /**
- * Picks questions for a quiz. Order of preference:
- * topics that are stepping back up, then questions never seen, then weak topics, then the rest.
+ * Picks questions for a quiz at random, leaning toward where you are weakest.
+ * Every question has a chance, but the chance grows when its topic has low accuracy,
+ * when the topic is under the step-down line or stepping back up, when you have never
+ * seen the question, and when you got it wrong last time.
+ * `bank` limits the draw to your own questions or to AI-generated ones.
  */
-export function pickQuizQuestions(questions: Question[], state: AppState, count: number): Question[] {
+export function pickQuizQuestions(
+  questions: Question[],
+  state: AppState,
+  count: number,
+  bank: QuizBank = 'both',
+): Question[] {
   const stats = buildStats(state, questions)
-  const topicPercent = new Map(stats.topics.map((t) => [t.id, t.percent]))
-  const seen = new Set(state.attempts.map((a) => a.questionId))
+  const topics = new Map(stats.topics.map((t) => [t.id, t]))
+  const lastCorrect = new Map<string, boolean>()
+  for (const attempt of examLevelAttempts(state)) lastCorrect.set(attempt.questionId, attempt.correct)
   const steppingUp = new Set(
     Object.values(state.stepdowns)
       .filter((s) => s.step === 3 && s.passed >= STEPDOWN_PASS)
       .map((s) => s.topicId),
   )
-  const score = (q: Question) => {
-    if (steppingUp.has(q.topicId)) return 0
-    if (!seen.has(q.id)) return 1
-    const percent = topicPercent.get(q.topicId)
-    if (percent !== null && percent !== undefined && percent < 80) return 2
-    return 3
+  const weight = (q: Question) => {
+    const topic = topics.get(q.topicId)
+    // From 1 for a topic you always get right up to 4 for one you always miss. Untested topics sit in between.
+    let w = topic && topic.percent !== null ? 1 + 3 * (1 - topic.percent / 100) : 2
+    if (topic && needsStepDown(topic)) w *= 1.5
+    if (steppingUp.has(q.topicId)) w *= 1.5
+    const last = lastCorrect.get(q.id)
+    if (last === undefined) w *= 2
+    else if (!last) w *= 1.5
+    return w
   }
-  return shuffle(examPool(questions, state))
-    .sort((a, b) => score(a) - score(b))
+  // Weighted draw without repeats: each question gets a random key that favors higher weights.
+  const drawn = examPool(questions, state)
+    .filter((q) => bank === 'both' || questionOrigin(q) === bank)
+    .map((q) => ({ q, key: Math.pow(Math.random(), 1 / weight(q)) }))
+    .sort((x, y) => y.key - x.key)
     .slice(0, count)
+    .map((entry) => entry.q)
+  return shuffle(drawn)
+}
+
+/** How many supporting questions Claude writes for a weak topic at a time. */
+export const SUPPORT_SET = 5
+
+/**
+ * Topics that should get new supporting questions now, weakest first: those under the
+ * step-down line that have fewer than 2 supporting questions you have not tried yet.
+ * Waiting until the last batch is used keeps the bank from filling with unseen questions.
+ */
+export function topicsNeedingSupport(questions: Question[], state: AppState): string[] {
+  const seen = new Set(state.attempts.map((a) => a.questionId))
+  return buildStats(state, questions).focus
+    .filter(
+      (topic) =>
+        questions.filter((q) => q.support && q.topicId === topic.id && !state.retired[q.id] && !seen.has(q.id))
+          .length < 2,
+    )
+    .map((topic) => topic.id)
 }
 
 /**
