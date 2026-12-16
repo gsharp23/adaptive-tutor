@@ -18,6 +18,7 @@ import {
   type ChatMessage,
   type MissedQuestion,
 } from './ai.ts'
+import { catalogFor, productsIn } from '../src/lib/products.ts'
 import { addQuestions, loadNotes, loadQuestions, loadState, saveState } from './storage.ts'
 
 const app = express()
@@ -280,6 +281,7 @@ app.post('/api/drill', async (req, res) => {
       seenProducts: string[]
     }
     const level = ([1, 2, 3].includes(body.level) ? body.level : 1) as 1 | 2 | 3
+    const catalog = catalogFor(body.vendor)
     const written = await writeDrillQuestions({
       examName: body.examName,
       vendor: body.vendor,
@@ -289,11 +291,35 @@ app.post('/api/drill', async (req, res) => {
       missedProducts: (body.missedProducts ?? []).slice(0, 8),
       seenProducts: (body.seenProducts ?? []).slice(0, 80),
       notes: loadNotes(),
+      catalog,
     })
+
+    // When the vendor has a catalog, keep only questions whose every answer choice is made of
+    // catalog products, and rewrite each choice with the catalog's official names.
+    const vetted = catalog.length
+      ? written.flatMap((q) => {
+          const options = q.options.map((option) => {
+            const parts = productsIn(body.vendor, option.text)
+            if (parts.length === 0 || parts.some((part) => !part.product)) return null
+            return { ...option, text: parts.map((part) => part.product!.name).join(' + ') }
+          })
+          if (options.some((option) => option === null)) return []
+          const clean = options as { text: string; why: string }[]
+          // Four different choices are needed for a fair question.
+          if (new Set(clean.map((o) => o.text)).size !== clean.length) return []
+          return [{ ...q, options: clean, product: clean[q.correctIndex].text }]
+        })
+      : written
+    if (written.length > 0 && vetted.length === 0) {
+      throw new TutorError(
+        `The questions that came back used products that are not in the ${body.vendor} product list, so none were kept. Try again.`,
+        422,
+      )
+    }
 
     const saved = loadQuestions()
     const known = new Set([...(body.existing ?? []), ...saved.map((q) => q.text)].map((t) => t.trim().toLowerCase()))
-    const fresh = written.filter((q) => !known.has(q.text.trim().toLowerCase()))
+    const fresh = vetted.filter((q) => !known.has(q.text.trim().toLowerCase()))
 
     // Product drill questions are numbered P-0001 onward.
     let next = nextNumber(saved, 'P-')

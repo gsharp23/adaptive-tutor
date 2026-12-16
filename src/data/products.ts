@@ -1,0 +1,135 @@
+// Product catalogs, one per vendor. The product drill only uses products from here,
+// so every answer choice is a real product, and the app can say what each one is for.
+//
+// Google Cloud names follow Google's own "Google Cloud products at a glance" page
+// (docs.cloud.google.com/docs/product-list), checked in December 2026. Google renames products
+// often, and exams and courses can lag behind, so `aka` holds earlier or alternative names.
+// For example, Vertex AI is now listed as Gemini Enterprise Agent Platform.
+//
+// To support another vendor, add a list under its name, such as "AWS".
+import type { Product } from '../types.ts'
+
+const GOOGLE_CLOUD: Product[] = [
+  // Compute and app hosting
+  { name: "Compute Engine", area: "Compute and app hosting", purpose: "Virtual machines where you choose and manage the operating system." },
+  { name: "Google Kubernetes Engine (GKE)", area: "Compute and app hosting", purpose: "Runs and manages groups of containers with Kubernetes.", aka: ["Kubernetes Engine"] },
+  { name: "Cloud Run", area: "Compute and app hosting", purpose: "Runs a container or app for you with no servers to manage, and scales to zero when idle." },
+  { name: "Cloud Run functions", area: "Compute and app hosting", purpose: "Runs one small piece of code when an event happens, with no servers to manage.", aka: ["Cloud Functions"] },
+  { name: "App Engine", area: "Compute and app hosting", purpose: "A managed platform for web apps where Google handles the servers and scaling." },
+  { name: "Batch", area: "Compute and app hosting", purpose: "Schedules and runs large batch jobs on virtual machines." },
+  { name: "VMware Engine", area: "Compute and app hosting", purpose: "Runs existing VMware workloads on Google Cloud without changing them.", aka: ["Google Cloud VMware Engine"] },
+  // Storage
+  { name: "Cloud Storage", area: "Storage", purpose: "Object storage for files of any size, such as images, backups and archives.", aka: ["Google Cloud Storage", "GCS"] },
+  { name: "Persistent Disk", area: "Storage", purpose: "Disk drives that attach to virtual machines." },
+  { name: "Hyperdisk", area: "Storage", purpose: "High-performance disks for virtual machines, with speed you can tune." },
+  { name: "Filestore", area: "Storage", purpose: "A managed shared file system that many machines can mount at once." },
+  { name: "Backup and DR Service", area: "Storage", purpose: "Backs up workloads and restores them after a failure." },
+  { name: "Storage Transfer Service", area: "Storage", purpose: "Moves large amounts of data into Cloud Storage over the network." },
+  { name: "Transfer Appliance", area: "Storage", purpose: "A physical device Google ships to you for moving very large data sets offline." },
+  // Databases
+  { name: "Cloud SQL", area: "Databases", purpose: "Managed MySQL, PostgreSQL and SQL Server for standard relational workloads." },
+  { name: "AlloyDB", area: "Databases", purpose: "A PostgreSQL-compatible database built for demanding, high-performance workloads.", aka: ["AlloyDB for PostgreSQL"] },
+  { name: "Spanner", area: "Databases", purpose: "A relational database that scales across regions worldwide with strong consistency.", aka: ["Cloud Spanner"] },
+  { name: "Firestore", area: "Databases", purpose: "A serverless document (NoSQL) database, popular for mobile and web apps.", aka: ["Cloud Firestore"] },
+  { name: "Bigtable", area: "Databases", purpose: "A wide-column NoSQL database for huge volumes of fast reads and writes, such as sensor or time-series data.", aka: ["Cloud Bigtable"] },
+  { name: "Memorystore", area: "Databases", purpose: "A managed in-memory cache (Redis or Valkey) for very fast lookups." },
+  { name: "Database Migration Service", area: "Databases", purpose: "Moves existing databases into Google Cloud databases with little downtime." },
+  // Data analytics
+  { name: "BigQuery", area: "Data analytics", purpose: "A serverless data warehouse for analyzing very large data sets with SQL." },
+  { name: "Looker", area: "Data analytics", purpose: "An enterprise business intelligence platform with governed data models and dashboards." },
+  { name: "Data Studio", area: "Data analytics", purpose: "Free, self-service dashboards and reports.", aka: ["Looker Studio"] },
+  { name: "Dataflow", area: "Data analytics", purpose: "Processes streaming and batch data in pipelines." },
+  { name: "Managed Service for Apache Spark", area: "Data analytics", purpose: "Runs Apache Spark and Hadoop jobs without managing the clusters yourself.", aka: ["Dataproc"] },
+  { name: "Managed Service for Apache Airflow", area: "Data analytics", purpose: "Schedules and orchestrates data workflows with Apache Airflow.", aka: ["Cloud Composer"] },
+  { name: "Managed Service for Apache Kafka", area: "Data analytics", purpose: "Runs Apache Kafka for event streaming without managing it yourself." },
+  { name: "Pub/Sub", area: "Data analytics", purpose: "A messaging service that passes events between systems in real time.", aka: ["Cloud Pub/Sub"] },
+  { name: "Datastream", area: "Data analytics", purpose: "Copies changes from operational databases into Google Cloud as they happen." },
+  { name: "Cloud Data Fusion", area: "Data analytics", purpose: "Builds data pipelines with a visual, drag-and-drop tool." },
+  { name: "Dataform", area: "Data analytics", purpose: "Develops and manages SQL transformations inside BigQuery." },
+  { name: "Knowledge Catalog", area: "Data analytics", purpose: "Catalogs and governs data and AI assets across the organization.", aka: ["Dataplex", "Dataplex Universal Catalog"] },
+  // AI
+  { name: "Gemini Enterprise Agent Platform", area: "AI", purpose: "The platform for building, training and running AI models and agents.", aka: ["Vertex AI"] },
+  { name: "Gemini Enterprise", area: "AI", purpose: "An AI assistant and agent workspace for employees, connected to company data." },
+  { name: "Gemini Cloud Assist", area: "AI", purpose: "An AI helper for designing, running and troubleshooting things in Google Cloud." },
+  { name: "DocAI", area: "AI", purpose: "Extracts structured fields from documents such as forms and invoices.", aka: ["Document AI"] },
+  { name: "Vision API", area: "AI", purpose: "Recognizes objects, text and faces in images with a prebuilt model.", aka: ["Cloud Vision API", "Vision AI"] },
+  { name: "Speech-to-Text", area: "AI", purpose: "Turns spoken audio into written text." },
+  { name: "Text-to-Speech", area: "AI", purpose: "Turns written text into natural-sounding audio." },
+  { name: "Translation", area: "AI", purpose: "Detects languages and translates text between them.", aka: ["Cloud Translation", "Translation AI"] },
+  { name: "Cloud Natural Language", area: "AI", purpose: "Finds meaning in text, such as sentiment, topics and named things.", aka: ["Natural Language API", "Natural Language AI"] },
+  { name: "Video Intelligence API", area: "AI", purpose: "Finds objects, scenes and text inside videos with a prebuilt model." },
+  { name: "Colab Enterprise", area: "AI", purpose: "Managed notebooks for data science teams." },
+  // Networking
+  { name: "Virtual Private Cloud (VPC)", area: "Networking", purpose: "Your own private network inside Google Cloud." },
+  { name: "Cloud Load Balancing", area: "Networking", purpose: "Spreads traffic across servers and regions so apps stay fast and available." },
+  { name: "Cloud CDN", area: "Networking", purpose: "Caches content close to users so websites load faster." },
+  { name: "Media CDN", area: "Networking", purpose: "Delivers streaming video and large downloads to very large audiences." },
+  { name: "Cloud DNS", area: "Networking", purpose: "Publishes and manages domain names." },
+  { name: "Cloud VPN", area: "Networking", purpose: "An encrypted tunnel over the internet between your network and Google Cloud." },
+  { name: "Cloud Interconnect", area: "Networking", purpose: "A dedicated, private physical connection between your data center and Google." },
+  { name: "Cloud NAT", area: "Networking", purpose: "Lets private machines reach the internet without having public addresses." },
+  { name: "Cloud Armor", area: "Networking", purpose: "Protects websites and apps from DDoS and web attacks (a web application firewall).", aka: ["Google Cloud Armor"] },
+  { name: "Cloud NGFW", area: "Networking", purpose: "A firewall service that controls traffic inside and at the edge of your network.", aka: ["Cloud Firewall", "Cloud Next Generation Firewall"] },
+  { name: "Network Connectivity Center (NCC)", area: "Networking", purpose: "A hub for connecting many networks and sites together." },
+  { name: "Cloud Service Mesh", area: "Networking", purpose: "Manages and secures traffic between microservices." },
+  { name: "VPC Service Controls", area: "Networking", purpose: "Draws a security perimeter around services to stop data leaving." },
+  // Security and identity
+  { name: "Identity and Access Management (IAM)", area: "Security and identity", purpose: "Controls who can do what on which resource.", aka: ["Cloud IAM"] },
+  { name: "Cloud Identity", area: "Security and identity", purpose: "Manages users, groups and devices for an organization." },
+  { name: "Identity Platform", area: "Security and identity", purpose: "Adds sign-in for your own customers to your apps." },
+  { name: "Identity-Aware Proxy", area: "Security and identity", purpose: "Controls access to apps based on the user's identity instead of a VPN.", aka: ["IAP"] },
+  { name: "Chrome Enterprise Premium", area: "Security and identity", purpose: "Zero-trust access to apps, with checks on the user and device.", aka: ["BeyondCorp Enterprise"] },
+  { name: "Secret Manager", area: "Security and identity", purpose: "Stores passwords, API keys and other secrets safely." },
+  { name: "Cloud KMS", area: "Security and identity", purpose: "Creates and manages encryption keys.", aka: ["Cloud Key Management Service", "Key Management Service"] },
+  { name: "Sensitive Data Protection", area: "Security and identity", purpose: "Finds, classifies and masks sensitive data such as credit card numbers.", aka: ["Cloud DLP", "Cloud Data Loss Prevention"] },
+  { name: "Security Command Center", area: "Security and identity", purpose: "One place to see security risks, misconfigurations and threats across Google Cloud." },
+  { name: "Google SecOps", area: "Security and identity", purpose: "Detects, investigates and responds to threats using security logs (SIEM and SOAR).", aka: ["Google Security Operations", "Chronicle"] },
+  { name: "Fraud Defense", area: "Security and identity", purpose: "Protects websites from bots and fraud.", aka: ["reCAPTCHA Enterprise", "reCAPTCHA"] },
+  { name: "Model Armor", area: "Security and identity", purpose: "Screens AI prompts and responses for security and safety problems." },
+  { name: "Assured Workloads", area: "Security and identity", purpose: "Sets up environments that meet specific compliance rules." },
+  { name: "Access Transparency", area: "Security and identity", purpose: "Logs when Google staff access your content, and why." },
+  { name: "Binary Authorization", area: "Security and identity", purpose: "Allows only trusted container images to be deployed." },
+  { name: "Certificate Manager", area: "Security and identity", purpose: "Gets and manages TLS certificates for your sites." },
+  { name: "Organization Policy Service", area: "Security and identity", purpose: "Sets rules that apply across every project in an organization.", aka: ["Organization Policy"] },
+  // Operations
+  { name: "Google Cloud Observability", area: "Operations", purpose: "The suite for monitoring, logging and tracing workloads.", aka: ["Google Cloud operations suite", "Stackdriver"] },
+  { name: "Cloud Monitoring", area: "Operations", purpose: "Dashboards, metrics and alerts on the health of systems.", aka: ["Monitoring"] },
+  { name: "Cloud Logging", area: "Operations", purpose: "Collects and searches logs from apps and services.", aka: ["Logging"] },
+  { name: "Trace", area: "Operations", purpose: "Shows where time is spent as a request moves through an app.", aka: ["Cloud Trace"] },
+  { name: "Error Reporting", area: "Operations", purpose: "Groups and counts application errors and alerts you to new ones." },
+  { name: "Profiler", area: "Operations", purpose: "Shows which code uses the most CPU and memory.", aka: ["Cloud Profiler"] },
+  { name: "Service Health", area: "Operations", purpose: "Shows Google Cloud incidents that affect your projects.", aka: ["Personalized Service Health"] },
+  // Developer tools and integration
+  { name: "Cloud Build", area: "Developer tools and integration", purpose: "Builds, tests and packages code automatically (CI/CD)." },
+  { name: "Artifact Registry", area: "Developer tools and integration", purpose: "Stores container images and software packages." },
+  { name: "Cloud Deploy", area: "Developer tools and integration", purpose: "Automates releasing apps through stages such as test and production." },
+  { name: "Cloud Shell", area: "Developer tools and integration", purpose: "A command line in your browser with the Google Cloud tools already installed." },
+  { name: "Cloud Workstations", area: "Developer tools and integration", purpose: "Managed development environments in the cloud." },
+  { name: "Apigee", area: "Developer tools and integration", purpose: "A full platform for publishing, securing and analyzing APIs." },
+  { name: "API Gateway", area: "Developer tools and integration", purpose: "A simple managed gateway in front of serverless back ends." },
+  { name: "Eventarc", area: "Developer tools and integration", purpose: "Routes events from Google Cloud services to the code that should handle them." },
+  { name: "Workflows", area: "Developer tools and integration", purpose: "Chains services and API calls together in a defined order." },
+  { name: "Cloud Scheduler", area: "Developer tools and integration", purpose: "Runs jobs on a schedule, like a managed cron." },
+  { name: "Cloud Tasks", area: "Developer tools and integration", purpose: "Queues work to be done later, in the background." },
+  { name: "Application Integration", area: "Developer tools and integration", purpose: "Connects business applications to each other with prebuilt connectors." },
+  // Management and cost
+  { name: "Cloud Billing", area: "Management and cost", purpose: "Reports, budgets and alerts for tracking and controlling spend." },
+  { name: "Resource Manager", area: "Management and cost", purpose: "Organizes resources into an organization, folders and projects." },
+  { name: "Recommender", area: "Management and cost", purpose: "Suggests ways to cut cost and improve security and performance.", aka: ["Active Assist"] },
+  { name: "Cloud Quotas", area: "Management and cost", purpose: "Shows and manages the usage limits on services." },
+  { name: "Cloud Asset Inventory", area: "Management and cost", purpose: "Lists every resource you have and how it has changed." },
+  { name: "Cloud Marketplace", area: "Management and cost", purpose: "Buy and deploy ready-made third-party software.", aka: ["Google Cloud Marketplace"] },
+  { name: "Carbon Footprint", area: "Management and cost", purpose: "Reports the carbon emissions of your Google Cloud usage." },
+  { name: "Infra Manager", area: "Management and cost", purpose: "Deploys infrastructure from Terraform configuration files.", aka: ["Infrastructure Manager"] },
+  { name: "gcloud CLI", area: "Management and cost", purpose: "The command-line tool for managing Google Cloud.", aka: ["Cloud SDK"] },
+  // Migration and hybrid
+  { name: "Migration Center", area: "Migration and hybrid", purpose: "Assesses what you run today and plans the move to Google Cloud." },
+  { name: "Migrate to VMs", area: "Migration and hybrid", purpose: "Moves existing servers onto Compute Engine virtual machines.", aka: ["Migrate to Virtual Machines", "Migrate for Compute Engine"] },
+  { name: "Migrate to Containers", area: "Migration and hybrid", purpose: "Converts workloads on virtual machines into containers." },
+  { name: "Google Distributed Cloud", area: "Migration and hybrid", purpose: "Runs Google Cloud services in your own data center or at the edge." },
+  { name: "GKE Multi-Cloud", area: "Migration and hybrid", purpose: "Runs and manages Kubernetes clusters on other clouds from Google Cloud." },
+]
+
+export const PRODUCT_CATALOGS: Record<string, Product[]> = {
+  'Google Cloud': GOOGLE_CLOUD,
+}

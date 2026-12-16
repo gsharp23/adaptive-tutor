@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
 import Bar from '../components/Bar'
+import { BankPicker, SetSizePicker } from '../components/SetPickers'
 import { SECTIONS, TOPICS } from '../data/exam'
 import { addDays, dayString, shortDate } from '../lib/dates'
-import { examPool, isCorrect, pickExamQuestions } from '../lib/stats'
+import { BANK_CHOICES, SET_SIZES } from '../lib/sets'
+import { examPool, isCorrect, pickExamQuestions, questionOrigin } from '../lib/stats'
 import { GREEN, RED, YELLOW } from '../lib/status'
 import { useStore } from '../store'
-import type { Attempt } from '../types'
+import type { Attempt, QuizBank } from '../types'
 
+/** A full-length exam, and the default size. */
 const EXAM_QUESTIONS = 50
 const EXAM_MINUTES = 90
+/** Shorter exams get the same time per question as the full one. */
+const minutesFor = (count: number) => Math.max(1, Math.round((count * EXAM_MINUTES) / EXAM_QUESTIONS))
 
 const clock = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
@@ -104,6 +109,14 @@ export default function PracticeExam() {
       }
     }
 
+    /** Leaves the exam without scoring it. Nothing is saved. */
+    const cancel = () => {
+      if (answered === 0 || window.confirm('Cancel this practice exam? It will not be scored and your answers will not be saved.')) {
+        setExam(null)
+        setShowResults(false)
+      }
+    }
+
     return (
       <div>
         <div className="card exam-bar">
@@ -116,9 +129,14 @@ export default function PracticeExam() {
               {clock(secondsLeft)}
             </span>
           </div>
-          <button type="button" className="btn-dark" onClick={trySubmit}>
-            Submit exam
-          </button>
+          <div className="button-row">
+            <button type="button" className="btn" onClick={cancel}>
+              Cancel exam
+            </button>
+            <button type="button" className="btn-dark" onClick={trySubmit}>
+              Submit exam
+            </button>
+          </div>
         </div>
         <div className="q-layout">
           <div className="card q-card exam-q">
@@ -282,17 +300,21 @@ export default function PracticeExam() {
   }
 
   // ---- Start ----
-  const available = examPool(questions, state).length
-  const count = Math.min(EXAM_QUESTIONS, available)
+  const length = SET_SIZES.includes(state.examLength ?? 0) ? state.examLength! : EXAM_QUESTIONS
+  const bank: QuizBank = BANK_CHOICES.some((c) => c.id === state.examBank) ? state.examBank! : 'both'
+  const bankName = bank === 'both' ? 'Your bank' : bank === 'mine' ? 'My questions' : 'AI-generated'
+  const available = examPool(questions, state).filter((q) => bank === 'both' || questionOrigin(q) === bank).length
+  const count = Math.min(length, available)
+  const minutes = minutesFor(count)
   const start = () => {
-    const picked = pickExamQuestions(questions, state, EXAM_QUESTIONS)
+    const picked = pickExamQuestions(questions, state, length, bank)
     setExam({
       questionIds: picked.map((q) => q.id),
       answers: {},
       flags: {},
       current: 0,
       startedAt: Date.now(),
-      endsAt: Date.now() + EXAM_MINUTES * 60_000,
+      endsAt: Date.now() + minutesFor(picked.length) * 60_000,
     })
     setNow(Date.now())
     setShowResults(false)
@@ -302,7 +324,7 @@ export default function PracticeExam() {
     <div className="stack narrow">
       <div>
         <div className="eyebrow">Practice exam</div>
-        <h1 className="page-title">Full-length practice exam</h1>
+        <h1 className="page-title">{length === EXAM_QUESTIONS ? 'Full-length practice exam' : 'Practice exam'}</h1>
       </div>
       <div className="card sd-card roomy">
         <div className="facts">
@@ -311,7 +333,7 @@ export default function PracticeExam() {
             <div className="muted">Questions</div>
           </div>
           <div>
-            <div className="fact">{EXAM_MINUTES} min</div>
+            <div className="fact">{minutes} min</div>
             <div className="muted">Time limit</div>
           </div>
           <div>
@@ -319,11 +341,19 @@ export default function PracticeExam() {
             <div className="muted">Feedback until you submit</div>
           </div>
         </div>
-        {available < EXAM_QUESTIONS && (
+        <div className="button-row">
+          <SetSizePicker
+            label="Number of questions"
+            value={length}
+            onChange={(size) => update((current) => ({ ...current, examLength: size }))}
+          />
+          <BankPicker value={bank} onChange={(next) => update((current) => ({ ...current, examBank: next }))} />
+        </div>
+        {available < length && (
           <div className="notice">
-            A full exam has {EXAM_QUESTIONS} questions. Your bank has {available} active exam-level{' '}
-            {available === 1 ? 'question' : 'questions'}, so this practice exam will use{' '}
-            {available === 1 ? 'that one' : `all ${available}`}. Import more in the Question bank.
+            {bankName} has {available} active exam-level {available === 1 ? 'question' : 'questions'}, so this
+            practice exam will use {available === 0 ? 'none' : available === 1 ? 'that one' : `all ${available}`}.{' '}
+            {bank === 'both' ? 'Import more in the Question bank.' : 'Choose Both, or add more in the Question bank.'}
           </div>
         )}
         <div>

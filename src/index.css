@@ -1631,3 +1631,39 @@ button:disabled {
 .derive-offer span {
   flex: 1 1 320px;
 }
+
+/* Product descriptions shown after a drill answer, and the product guide */
+.product-lines,
+.product-line,
+.product-fit {
+  display: block;
+}
+
+.product-line {
+  color: var(--text);
+}
+
+.product-fit {
+  margin-top: 4px;
+}
+
+.product-guide summary {
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide-area h3 {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--accent);
+}
+
+.guide-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--divider);
+  font-size: 15px;
+}

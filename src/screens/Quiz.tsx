@@ -1,57 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import Bar from '../components/Bar'
 import QuestionCard from '../components/QuestionCard'
+import { BankPicker, SetSizePicker } from '../components/SetPickers'
 import { SECTIONS, TOPICS } from '../data/exam'
+import { BANK_CHOICES, SET_SIZES } from '../lib/sets'
 import { clockText, pickQuizQuestions, topicsNeedingSupport } from '../lib/stats'
 import { statusFor } from '../lib/status'
 import { useStopwatch } from '../lib/useStopwatch'
 import { useStore } from '../store'
 import type { Question, QuizBank } from '../types'
 
-/** The set sizes you can choose from. */
-const SET_SIZES = [10, 25, 50]
 /** At most this many weak topics get new supporting questions after one quiz. */
 const SUPPORT_TOPICS_PER_QUIZ = 2
 
 const topicName = (id: string) => TOPICS.find((t) => t.id === id)?.name ?? id
-
-/** Lets you choose how many questions are in a set. */
-function SetSizePicker({ value, onChange }: { value: number; onChange: (size: number) => void }) {
-  return (
-    <label className="set-size">
-      Questions per set
-      <select aria-label="Questions per set" value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {SET_SIZES.map((size) => (
-          <option key={size} value={size}>
-            {size}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
-
-const BANK_CHOICES: { id: QuizBank; label: string }[] = [
-  { id: 'both', label: 'Both' },
-  { id: 'mine', label: 'My questions' },
-  { id: 'ai', label: 'AI-generated' },
-]
-
-/** Lets you choose which question bank a set draws from. */
-function BankPicker({ value, onChange }: { value: QuizBank; onChange: (bank: QuizBank) => void }) {
-  return (
-    <label className="set-size">
-      Questions from
-      <select aria-label="Questions from" value={value} onChange={(e) => onChange(e.target.value as QuizBank)}>
-        {BANK_CHOICES.map((choice) => (
-          <option key={choice.id} value={choice.id}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
 
 export default function Quiz() {
   const { questions, state, update, go, quizInProgress, hasApiKey, writeSupport, screen } = useStore()
@@ -234,6 +196,14 @@ export default function Quiz() {
     )
   }
 
+  /** Leaves the quiz part-way. Answers already given stay in your history; the rest of the set is dropped. */
+  const cancel = () => {
+    const given = log.length + (answered ? 1 : 0)
+    if (given > 0 && !window.confirm('Cancel this quiz? The answers you already gave are kept.')) return
+    restart()
+    go('dashboard')
+  }
+
   const question = picked[index]
   const progress = ((index + (answered ? 1 : 0)) / total) * 100
 
@@ -257,6 +227,9 @@ export default function Quiz() {
             <span className="muted small">Time</span>
             <span className="timer">{clockText(seconds)}</span>
           </div>
+          <button type="button" className="btn" onClick={cancel}>
+            Cancel quiz
+          </button>
         </div>
       </div>
       <div className="progress" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
