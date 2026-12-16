@@ -1,0 +1,222 @@
+import { useState } from 'react'
+import { SECTIONS, TOPICS } from '../data/exam'
+import { isCorrect, needsStepDown } from '../lib/stats'
+import { GREEN, RED } from '../lib/status'
+import { useStore } from '../store'
+import type { Confidence, MissReason, Question } from '../types'
+import TutorPanel from './TutorPanel'
+
+const CONFIDENCE: Confidence[] = ['Confident', 'Educated guess', 'Guess']
+const REASONS: { label: MissReason; opens: boolean }[] = [
+  { label: 'Did not know', opens: true },
+  { label: 'Guess', opens: true },
+  { label: 'Careless', opens: false },
+]
+
+interface Props {
+  question: Question
+  mode: 'quiz' | 'review'
+  nextLabel: string
+  /** Called when the answer is submitted, so the screen can show progress. */
+  onSubmitted?: () => void
+  /** Called when you move on, with whether you got it right. */
+  onNext: (correct: boolean) => void
+}
+
+/**
+ * One exam-level question: pick an answer, say how sure you are, submit,
+ * then see why each option is right or wrong. Used by Quiz and Review.
+ */
+export default function QuestionCard({ question, mode, nextLabel, onSubmitted, onNext }: Props) {
+  const { recordAttempt, setMissReason, stats, openStepDown } = useStore()
+  const [selected, setSelected] = useState<number[]>([])
+  const [confidence, setConfidence] = useState<Confidence | null>(null)
+  const [attemptId, setAttemptId] = useState<string | null>(null)
+  const [reason, setReason] = useState<MissReason | null>(null)
+
+  const need = question.correct.length
+  const submitted = attemptId !== null
+  const correct = submitted && isCorrect(question, selected)
+  const missed = submitted && !correct
+  const section = SECTIONS.find((s) => s.id === question.sectionId)
+  const topic = TOPICS.find((t) => t.id === question.topicId)
+  const topicStats = stats.topics.find((t) => t.id === question.topicId)
+
+  const pick = (index: number) => {
+    if (submitted) return
+    if (selected.includes(index)) setSelected(selected.filter((i) => i !== index))
+    else if (need === 1) setSelected([index])
+    else if (selected.length < need) setSelected([...selected, index])
+  }
+
+  const canSubmit = selected.length === need && confidence !== null
+  const submitHint =
+    selected.length < need
+      ? need === 1
+        ? 'Pick an answer'
+        : `Pick ${need === 2 ? 'two' : need} answers`
+      : !confidence
+        ? 'Choose how confident you are'
+        : ''
+
+  const submit = () => {
+    if (!canSubmit) return
+    setAttemptId(
+      recordAttempt({ question, selected, confidence, correct: isCorrect(question, selected), mode }),
+    )
+    onSubmitted?.()
+  }
+
+  const chooseReason = (value: MissReason) => {
+    setReason(value)
+    if (attemptId) setMissReason(attemptId, value)
+  }
+
+  // A step-down is offered only when the miss fits a pattern:
+  // the topic is under 70% after at least 5 answers.
+  const stepDownDue = !!topicStats && needsStepDown(topicStats)
+  const offerStepDown = missed && (reason === 'Did not know' || reason === 'Guess') && stepDownDue
+  const canNext = submitted && (!missed || reason !== null)
+
+  return (
+    <div className="q-layout">
+      <div className="card q-card">
+        <div className="q-meta">
+          <span>{submitted ? `${section?.name} · ${topic?.name}` : 'Topic hidden until you answer'}</span>
+          <span className="q-type">{need === 1 ? 'Choose one' : `Choose ${need === 2 ? 'two' : need}`}</span>
+        </div>
+        <p className="q-text">{question.text}</p>
+
+        <div className="options">
+          {question.options.map((option, index) => {
+            const picked = selected.includes(index)
+            const right = question.correct.includes(index)
+            let style: React.CSSProperties = {}
+            let tag = ''
+            let tagColor = 'var(--muted)'
+            if (!submitted && picked) {
+              style = { borderColor: 'var(--accent)', background: 'var(--accent-tint)' }
+              tag = 'Selected'
+              tagColor = 'var(--accent)'
+            } else if (submitted && right) {
+              style = { borderColor: GREEN.bar, background: GREEN.bg }
+              tag = picked ? 'Your answer, correct' : 'Correct answer'
+              tagColor = GREEN.fg
+            } else if (submitted && picked) {
+              style = { borderColor: RED.bar, background: RED.bg }
+              tag = 'Your answer'
+              tagColor = RED.fg
+            }
+            return (
+              <button
+                key={index}
+                type="button"
+                className="option"
+                style={style}
+                aria-pressed={picked}
+                onClick={() => pick(index)}
+              >
+                <span className="option-row">
+                  <span className="option-key">{'ABCDEF'[index]}</span>
+                  <span className="option-text">{option.text}</span>
+                  <span className="option-tag" style={{ color: tagColor }}>
+                    {tag}
+                  </span>
+                </span>
+                {submitted && option.why && <span className="option-why">{option.why}</span>}
+              </button>
+            )
+          })}
+        </div>
+
+        {!submitted && (
+          <div className="q-section">
+            <div className="q-label">How sure are you?</div>
+            <div className="choice-row">
+              {CONFIDENCE.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  className={confidence === level ? 'choice picked' : 'choice'}
+                  aria-pressed={confidence === level}
+                  onClick={() => setConfidence(level)}
+                >
+                  {level}
+                </button>
+              ))}
+            </div>
+            <div className="submit-row">
+              <button type="button" className="btn-primary big" disabled={!canSubmit} onClick={submit}>
+                Submit answer
+              </button>
+              <span className="muted">{submitHint}</span>
+            </div>
+          </div>
+        )}
+
+        {submitted && (
+          <div className="q-section after">
+            <div className="result-row">
+              <span
+                className="result-pill"
+                style={{ background: correct ? GREEN.bg : RED.bg, color: correct ? GREEN.fg : RED.fg }}
+              >
+                {correct ? 'Correct' : 'Not quite'}
+              </span>
+              {question.source && (
+                <span className="muted">
+                  Source:{' '}
+                  <a href={question.source.url} target="_blank" rel="noopener">
+                    {question.source.title}
+                  </a>
+                </span>
+              )}
+            </div>
+
+            {missed && (
+              <div>
+                <div className="q-label">Why did you miss it?</div>
+                <div className="reason-grid">
+                  {REASONS.map((r) => (
+                    <button
+                      key={r.label}
+                      type="button"
+                      className={reason === r.label ? 'reason picked' : 'reason'}
+                      aria-pressed={reason === r.label}
+                      onClick={() => chooseReason(r.label)}
+                    >
+                      <div className="reason-label">{r.label}</div>
+                      <div className="reason-desc">
+                        {r.opens && stepDownDue ? 'Opens a step-down' : 'Back in review tomorrow'}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {offerStepDown && (
+              <div className="offer">
+                <div className="offer-text">
+                  <b>{topic?.name}</b> is at {topicStats?.percent}%. A step-down starts with a short explanation
+                  and easier questions.
+                </div>
+                <button type="button" className="btn-primary" onClick={() => openStepDown(question.topicId)}>
+                  Start step-down
+                </button>
+              </div>
+            )}
+
+            <div>
+              <button type="button" className="btn-dark big" disabled={!canNext} onClick={() => onNext(correct)}>
+                {nextLabel}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <TutorPanel question={question} submitted={submitted} selected={selected} />
+    </div>
+  )
+}

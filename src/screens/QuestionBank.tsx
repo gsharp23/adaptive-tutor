@@ -1,17 +1,10 @@
-import { useEffect, useState } from 'react'
-import { SECTIONS, TOPICS } from '../data/exam'
-import { QUESTIONS } from '../data/questions'
-
-// Which questions are retired is remembered in the browser, so it survives a page reload.
-const RETIRED_KEY = 'adaptive-tutor.retired'
-
-function loadRetired(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem(RETIRED_KEY) ?? '{}')
-  } catch {
-    return {}
-  }
-}
+import { useState } from 'react'
+import { EXAM, SECTIONS, TOPICS } from '../data/exam'
+import { api } from '../lib/api'
+import { shortDate } from '../lib/dates'
+import { questionHistory } from '../lib/stats'
+import { statusFor } from '../lib/status'
+import { useStore } from '../store'
 
 const DEFAULT_FILTERS = {
   search: '',
@@ -29,11 +22,34 @@ const typeLabel = (type: string) => (type === 'exam' ? 'Exam level' : 'Step-down
 export default function QuestionBank() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [retired, setRetired] = useState<Record<string, boolean>>(loadRetired)
+  const { questions: QUESTIONS, state, update, addQuestions } = useStore()
+  const retired = state.retired
+  const [importOpen, setImportOpen] = useState(false)
+  const [pasted, setPasted] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [importNote, setImportNote] = useState<{ ok: boolean; text: string } | null>(null)
 
-  useEffect(() => {
-    localStorage.setItem(RETIRED_KEY, JSON.stringify(retired))
-  }, [retired])
+  const runImport = async () => {
+    setImporting(true)
+    setImportNote(null)
+    try {
+      const result = await api.importQuestions({ examName: EXAM.name, sections: SECTIONS, topics: TOPICS, text: pasted })
+      addQuestions(result.questions)
+      setPasted('')
+      const added = result.questions.length
+      const skipped = result.skippedDuplicates
+      setImportNote({
+        ok: true,
+        text:
+          `Added ${added} ${added === 1 ? 'question' : 'questions'}.` +
+          (skipped ? ` Skipped ${skipped} already in your bank.` : ''),
+      })
+    } catch (e) {
+      setImportNote({ ok: false, text: (e as Error).message })
+    } finally {
+      setImporting(false)
+    }
+  }
 
   const setFilter = (key: keyof typeof DEFAULT_FILTERS) => (
     event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -74,10 +90,43 @@ export default function QuestionBank() {
             {rows.length} {rows.length === 1 ? 'question' : 'questions'}
           </h1>
         </div>
-        <button type="button" className="btn-link" onClick={() => setFilters(DEFAULT_FILTERS)}>
-          Clear filters
-        </button>
+        <div className="button-row">
+          <button type="button" className="btn-link" onClick={() => setFilters(DEFAULT_FILTERS)}>
+            Clear filters
+          </button>
+          <button type="button" className="btn" aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>
+            Import questions
+          </button>
+        </div>
       </div>
+
+      {importOpen && (
+        <div className="card filters">
+          <label className="import-label" htmlFor="import-text">
+            Paste practice questions from your course
+          </label>
+          <p className="footnote">
+            Include the answer choices and the marked correct answer for each question. Claude cleans them up
+            and tags each one with a section and topic. About 20 questions at a time works best. Imported
+            questions are saved only on this computer, never to GitHub.
+          </p>
+          <textarea
+            id="import-text"
+            className="import-box"
+            rows={10}
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            placeholder="Paste questions here"
+          />
+          {importing && <p className="footnote">Claude is reading your questions. This can take a minute or two.</p>}
+          {importNote && <div className={importNote.ok ? 'notice' : 'notice error'}>{importNote.text}</div>}
+          <div>
+            <button type="button" className="btn-primary" disabled={importing || pasted.trim().length < 40} onClick={runImport}>
+              {importing ? 'Importing...' : 'Import'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card filters">
         <input
@@ -133,6 +182,7 @@ export default function QuestionBank() {
         {rows.map((q) => {
           const isRetired = !!retired[q.id]
           const isOpen = openId === q.id
+          const history = questionHistory(state, q.id)
           return (
             <div key={q.id} className="card row">
               <div className="row-tags">
@@ -154,16 +204,19 @@ export default function QuestionBank() {
                 <span>{sectionName(q.sectionId)}</span>
                 <span>{topicName(q.topicId)}</span>
                 <span>
-                  My accuracy <b>No attempts</b>
+                  My accuracy{' '}
+                  <b style={{ color: statusFor(history.percent).fg }}>
+                    {history.percent === null ? 'No attempts' : `${history.percent}%`}
+                  </b>
                 </span>
-                <span>Last attempted Never</span>
+                <span>Last attempted {history.last ? shortDate(history.last) : 'Never'}</span>
               </div>
               {isOpen && (
                 <div className="row-full">
                   <div className="row-full-text">{q.text}</div>
                   {q.options.map((option, index) => (
                     <div key={index}>
-                      {'ABCD'[index]}. {option.text}
+                      {'ABCDEF'[index]}. {option.text}
                       {q.correct.includes(index) ? '  (correct)' : ''}
                     </div>
                   ))}
@@ -176,7 +229,7 @@ export default function QuestionBank() {
                 <button
                   type="button"
                   className="btn-quiet"
-                  onClick={() => setRetired({ ...retired, [q.id]: !isRetired })}
+                  onClick={() => update((s) => ({ ...s, retired: { ...s.retired, [q.id]: !isRetired } }))}
                 >
                   {isRetired ? 'Restore' : 'Retire'}
                 </button>

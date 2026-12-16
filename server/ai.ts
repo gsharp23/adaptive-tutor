@@ -1,0 +1,303 @@
+// Everything that talks to Claude lives in this file:
+// importing pasted questions, writing step-down sets, and the tutor chat.
+import Anthropic from '@anthropic-ai/sdk'
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
+import { z } from 'zod'
+import type { Question, Section, Topic } from '../src/types.ts'
+
+const MODEL = 'claude-opus-5-5'
+
+// Reads ANTHROPIC_API_KEY from the .env file.
+const client = new Anthropic()
+
+export function hasApiKey(): boolean {
+  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)
+}
+
+/** An error whose message is safe and useful to show on screen. */
+export class TutorError extends Error {
+  status: number
+  constructor(message: string, status = 500) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** Turns SDK errors into plain-language messages. */
+export function explainError(error: unknown): TutorError {
+  if (error instanceof TutorError) return error
+  if (error instanceof Anthropic.AuthenticationError) {
+    return new TutorError('The Claude API key was not accepted. Check the key in your .env file.', 401)
+  }
+  if (error instanceof Anthropic.RateLimitError) {
+    return new TutorError('Claude is rate limited right now. Wait a minute and try again.', 429)
+  }
+  if (error instanceof Anthropic.APIConnectionError) {
+    return new TutorError('Could not reach Claude. Check your internet connection and try again.', 502)
+  }
+  if (error instanceof Anthropic.APIError) {
+    return new TutorError(`Claude returned an error (${error.status}). Try again in a moment.`, 502)
+  }
+  return new TutorError('Something went wrong while talking to Claude.')
+}
+
+const WRITING_RULES = `Writing rules for everything you write:
+- Plain language a non-technical business reader can follow. Short sentences.
+- Never use em dashes. Use commas, periods, or "to" for ranges.
+- Do not invent Google Cloud product names or features. If you are not sure a fact is current, leave it out.`
+
+/**
+ * Asks Claude for an answer in a fixed JSON shape and checks the result against that shape.
+ * Streaming is used so long answers do not time out.
+ */
+async function askForJson<T>(schema: z.ZodType<T>, system: string, user: string, maxTokens: number): Promise<T> {
+  const message = await client.messages
+    .stream({
+      model: MODEL,
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: 'user', content: user }],
+      output_config: { format: zodOutputFormat(schema) },
+    })
+    .finalMessage()
+
+  if (message.stop_reason === 'refusal') {
+    throw new TutorError('Claude declined this request. Try rewording the material and run it again.', 422)
+  }
+  if (message.stop_reason === 'max_tokens') {
+    throw new TutorError('That was too much for one request. Paste fewer questions at a time (about 20).', 413)
+  }
+  const text = message.content.find((block) => block.type === 'text')
+  if (!text || text.type !== 'text') {
+    throw new TutorError('Claude returned an empty answer. Try again.')
+  }
+  try {
+    return schema.parse(JSON.parse(text.text))
+  } catch {
+    throw new TutorError('Claude returned an answer the app could not read. Try again.')
+  }
+}
+
+function blueprintText(sections: Section[], topics: Topic[]): string {
+  return sections
+    .map((section) => {
+      const lines = topics
+        .filter((t) => t.sectionId === section.id)
+        .map((t) => `    - ${t.id}: ${t.name}`)
+      return `  Section ${section.id}: ${section.name}\n${lines.join('\n')}`
+    })
+    .join('\n')
+}
+
+// ---------------------------------------------------------------------------
+// 1. Import pasted questions
+// ---------------------------------------------------------------------------
+
+export type ImportedQuestion = Omit<Question, 'id' | 'type' | 'parentId' | 'status' | 'sectionId'>
+
+export async function importQuestions(input: {
+  examName: string
+  sections: Section[]
+  topics: Topic[]
+  text: string
+}): Promise<ImportedQuestion[]> {
+  const topicIds = input.topics.map((t) => t.id) as [string, ...string[]]
+  const schema = z.object({
+    questions: z.array(
+      z.object({
+        text: z.string(),
+        options: z.array(z.object({ text: z.string(), why: z.string() })),
+        correct: z.array(z.number()),
+        topicId: z.enum(topicIds),
+        difficulty: z.enum(['1', '2', '3']),
+        tutorHint: z.string(),
+        sourceTitle: z.string(),
+        sourceUrl: z.string(),
+      }),
+    ),
+  })
+
+  const system = `You are helping one person study for the ${input.examName} certification exam. They have pasted practice questions copied from a course they bought, for their own private study. Your job is to turn that pasted text into clean, structured questions for their study app.
+
+The pasted text is messy. It may include page furniture such as "Question 3", "Skipped", "Correct answer", "Overall explanation", "Domain", or letter labels. Separate the real content from that furniture.
+
+For each question you find:
+- text: the question exactly as written. Fix only obvious copy and paste damage such as broken line breaks. Do not reword it.
+- options: every answer choice exactly as written, in the original order, without the letter labels.
+- correct: the positions of the correct options, counting from 0. A "choose two" question has two entries. Use the answer key in the pasted text. If the pasted text does not mark the correct answer for a question, skip that question entirely instead of guessing.
+- why (one per option): one or two sentences on why that option is right or wrong. Base it on the explanation in the pasted text when there is one. When the pasted explanation does not cover an option, write the reason yourself from what you know about Google Cloud.
+- topicId: the single best-fitting topic from the blueprint below. The study app tracks accuracy by topic, so pick the topic the question is really testing, not just a product it mentions.
+- difficulty: "1" for recall of a single fact, "2" for a typical scenario question, "3" for a scenario that needs several ideas combined.
+- tutorHint: one or two sentences that point the learner at the key clue in the question without naming the answer or any option.
+- sourceTitle and sourceUrl: if the pasted text gives a documentation link for this question, the page title and URL. Otherwise two empty strings. Never make up a URL.
+
+Skip anything that is not a complete multiple choice question. Do not add questions that are not in the pasted text.
+
+Exam blueprint (topic ids are the part before the colon):
+${blueprintText(input.sections, input.topics)}
+
+${WRITING_RULES}`
+
+  const result = await askForJson(schema, system, `Pasted text:\n\n${input.text}`, 64000)
+
+  return result.questions
+    .filter((q) => q.options.length >= 2 && q.correct.length >= 1 && q.correct.every((i) => i >= 0 && i < q.options.length))
+    .map((q) => ({
+      text: q.text.trim(),
+      options: q.options,
+      correct: [...new Set(q.correct.map((i) => Math.round(i)))].sort((a, b) => a - b),
+      topicId: q.topicId,
+      difficulty: Number(q.difficulty) as 1 | 2 | 3,
+      tutorHint: q.tutorHint,
+      source: q.sourceUrl.startsWith('http') ? { title: q.sourceTitle || q.sourceUrl, url: q.sourceUrl } : null,
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// 2. Step-down sets
+// ---------------------------------------------------------------------------
+
+export interface MissedQuestion {
+  text: string
+  options: string[]
+  correct: number[]
+  /** What the learner picked each time they missed it. */
+  wrongPicks: number[][]
+  reasons: string[]
+}
+
+export interface StepDownSet {
+  explanation: string[]
+  questions: { text: string; options: string[]; correctIndex: number; why: string }[]
+}
+
+export async function writeStepDown(input: {
+  examName: string
+  sectionName: string
+  topicName: string
+  accuracy: number
+  missed: MissedQuestion[]
+  /** Easier questions already used for this topic, so the new set does not repeat them. */
+  alreadyAsked: string[]
+}): Promise<StepDownSet> {
+  const schema = z.object({
+    explanation: z.array(z.string()),
+    questions: z.array(
+      z.object({
+        text: z.string(),
+        options: z.array(z.string()),
+        correctIndex: z.number(),
+        why: z.string(),
+      }),
+    ),
+  })
+
+  const system = `You are a patient tutor helping one adult learner pass the ${input.examName} certification exam. The exam uses short business scenarios and asks which Google Cloud product or approach fits.
+
+The learner keeps missing exam-level questions on one topic. Their accuracy on it has dropped below 70%. You are writing a "step-down": a short lesson that goes back to the idea underneath the questions, so they can return to exam-level questions and get them right.
+
+Look closely at the pattern in what they missed. The wrong answers they picked show what they are confusing with what. Aim the lesson at that specific confusion, not at the topic in general.
+
+Write two things.
+
+1. explanation: exactly 3 short paragraphs.
+   - Paragraph 1: the one core idea, stated simply, as the question that all the options on this topic are answering.
+   - Paragraph 2: the products or concepts involved, each told apart from the others in a sentence. Give the most room to the ones this learner mixed up.
+   - Paragraph 3: how to spot it on the exam. Name the kinds of scenario words that point to each answer.
+
+2. questions: exactly 3 easier questions.
+   - Each tests one single idea from your explanation, with no business scenario wrapped around it.
+   - Each has 2 or 3 short options and exactly one correct answer. Wrong options must be clearly wrong to someone who understood the explanation.
+   - Order them so they build toward the distinction the learner got wrong.
+   - why: one sentence on why the correct option is right.
+   - Vary which position holds the correct answer.
+   - Do not reuse or lightly reword the exam questions they missed, or any easier question they were already asked.
+
+${WRITING_RULES}`
+
+  const missedText = input.missed
+    .map((m, i) => {
+      const options = m.options.map((o, k) => `   ${k}. ${o}${m.correct.includes(k) ? '  (correct)' : ''}`).join('\n')
+      const picks = m.wrongPicks.map((p) => `[${p.join(', ')}]`).join(' then ')
+      const reasons = m.reasons.length ? m.reasons.join(', ') : 'not given'
+      return `Missed question ${i + 1}:\n${m.text}\n${options}\n   Learner picked: ${picks || 'unknown'}\n   Learner's stated reason: ${reasons}`
+    })
+    .join('\n\n')
+
+  const user = `Topic: ${input.topicName}
+Exam section: ${input.sectionName}
+Learner's accuracy on this topic: ${input.accuracy}%
+
+${missedText || 'No individual missed questions are available. Base the lesson on the topic itself.'}
+
+${input.alreadyAsked.length ? `Easier questions already asked on this topic (do not repeat):\n${input.alreadyAsked.map((q) => `- ${q}`).join('\n')}` : ''}`
+
+  const result = await askForJson(schema, system, user, 16000)
+  const questions = result.questions
+    .filter((q) => q.options.length >= 2 && q.correctIndex >= 0 && q.correctIndex < q.options.length)
+    .slice(0, 3)
+  if (questions.length < 3 || result.explanation.length === 0) {
+    throw new TutorError('Claude did not return a full step-down set. Try again.')
+  }
+  return { explanation: result.explanation, questions }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Ask the tutor
+// ---------------------------------------------------------------------------
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export async function askTutor(input: {
+  examName: string
+  question: { text: string; options: string[]; correct: number[]; whys: string[] }
+  /** Has the learner already submitted their answer to this question? */
+  submitted: boolean
+  selected: number[]
+  messages: ChatMessage[]
+}): Promise<string> {
+  const q = input.question
+  const options = q.options
+    .map((o, k) => `${'ABCDEF'[k]}. ${o}${q.correct.includes(k) ? '  (correct)' : ''}${q.whys[k] ? `\n   Why: ${q.whys[k]}` : ''}`)
+    .join('\n')
+  const picked = input.selected.map((k) => 'ABCDEF'[k]).join(', ') || 'nothing yet'
+
+  const stage = input.submitted
+    ? `The learner has already submitted their answer (they picked: ${picked}). You can now explain the correct answer fully, why their pick was right or wrong, and how to recognize this kind of question next time.`
+    : `The learner has NOT submitted an answer yet (currently selected: ${picked}). They are still working on it, and working it out themselves is how they learn. So give hints only: point to the key words in the scenario, ask a guiding question, or explain a concept in general terms. Do not reveal which option is correct, do not confirm or rule out a specific option, and do not say whether their current selection is right, even if they ask directly. If they ask for the answer, tell them kindly that you will explain everything once they submit.`
+
+  const system = `You are a friendly tutor inside a study app for the ${input.examName} certification exam. The learner is looking at one practice question and chatting with you about it.
+
+The question (the answer key is for your eyes only):
+${q.text}
+${options}
+
+${stage}
+
+Keep replies short: two to five sentences, conversational, no headings or bullet lists. Stay on this question and the Google Cloud ideas behind it.
+
+${WRITING_RULES}`
+
+  const response = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system,
+    messages: input.messages.slice(-12),
+  })
+
+  if (response.stop_reason === 'refusal') {
+    throw new TutorError('The tutor could not answer that. Try asking in a different way.', 422)
+  }
+  const reply = response.content
+    .filter((block) => block.type === 'text')
+    .map((block) => (block.type === 'text' ? block.text : ''))
+    .join('')
+    .trim()
+  if (!reply) throw new TutorError('The tutor returned an empty reply. Try again.')
+  return reply
+}

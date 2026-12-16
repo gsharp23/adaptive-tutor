@@ -1,21 +1,45 @@
-import { useState } from 'react'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
-import PlaceholderScreen from './components/PlaceholderScreen'
+import Dashboard from './screens/Dashboard'
+import Home from './screens/Home'
+import PracticeExam from './screens/PracticeExam'
 import QuestionBank from './screens/QuestionBank'
-import { SCREENS, type ScreenId } from './screens'
+import Quiz from './screens/Quiz'
+import Review from './screens/Review'
+import StepDown from './screens/StepDown'
+import { useStore } from './store'
 
 export default function App() {
-  const [current, setCurrent] = useState<ScreenId>('dashboard')
-  const screen = SCREENS.find((s) => s.id === current) ?? SCREENS[0]
+  const { screen, loading, loadError, quizRun } = useStore()
+
+  if (loading) return <div className="boot">Loading your study history...</div>
+  if (loadError) {
+    return (
+      <div className="boot">
+        <div className="card center-card">
+          <h1 className="page-title small">The app could not start</h1>
+          <p>{loadError}</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="shell">
-      <Sidebar current={current} onNavigate={setCurrent} />
+      <Sidebar />
       <main className="main">
         <TopBar />
         <div className="content">
-          {current === 'bank' ? <QuestionBank /> : <PlaceholderScreen screen={screen} />}
+          {screen === 'home' && <Home />}
+          {screen === 'dashboard' && <Dashboard />}
+          {/* The quiz stays loaded while hidden, so a quiz in progress survives switching screens. */}
+          <div hidden={screen !== 'quiz'}>
+            <Quiz key={quizRun} />
+          </div>
+          {screen === 'review' && <Review />}
+          {screen === 'stepdown' && <StepDown />}
+          {screen === 'exam' && <PracticeExam />}
+          {screen === 'bank' && <QuestionBank />}
         </div>
       </main>
     </div>

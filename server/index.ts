@@ -1,0 +1,175 @@
+// The small backend that runs next to the app on your computer.
+// It keeps your study history and private questions on disk, and it is the only
+// place the Claude API key is used, so the key never reaches the browser.
+import 'dotenv/config'
+import express from 'express'
+import type { AppState, Question, Section, Topic } from '../src/types.ts'
+import {
+  askTutor,
+  explainError,
+  hasApiKey,
+  importQuestions,
+  TutorError,
+  writeStepDown,
+  type ChatMessage,
+  type MissedQuestion,
+} from './ai.ts'
+import { addQuestions, loadQuestions, loadState, saveState } from './storage.ts'
+
+const app = express()
+app.use(express.json({ limit: '5mb' }))
+
+const NO_KEY_MESSAGE =
+  'This needs your Claude API key. Add ANTHROPIC_API_KEY to the .env file in the project folder, then restart the app.'
+
+function requireKey() {
+  if (!hasApiKey()) throw new TutorError(NO_KEY_MESSAGE, 503)
+}
+
+function sendError(res: express.Response, error: unknown) {
+  const known = explainError(error)
+  if (!(error instanceof TutorError)) console.error(error)
+  res.status(known.status).json({ error: known.message })
+}
+
+// Everything the app needs when it opens.
+app.get('/api/data', (_req, res) => {
+  res.json({ questions: loadQuestions(), state: loadState(), hasApiKey: hasApiKey() })
+})
+
+// Save your study history after every change.
+app.put('/api/state', (req, res) => {
+  const state = req.body as AppState
+  if (!state || !Array.isArray(state.attempts)) {
+    res.status(400).json({ error: 'That does not look like saved study history.' })
+    return
+  }
+  saveState(state)
+  res.json({ ok: true })
+})
+
+// Turn pasted course questions into structured questions and save them privately.
+app.post('/api/import', async (req, res) => {
+  try {
+    requireKey()
+    const { examName, sections, topics, text } = req.body as {
+      examName: string
+      sections: Section[]
+      topics: Topic[]
+      text: string
+    }
+    if (!text || text.trim().length < 40) {
+      throw new TutorError('Paste at least one full question with its answer choices.', 400)
+    }
+    const imported = await importQuestions({ examName, sections, topics, text })
+    if (imported.length === 0) {
+      throw new TutorError(
+        'No complete questions were found. Make sure the pasted text includes the answer choices and marks the correct answer.',
+        422,
+      )
+    }
+
+    const existing = loadQuestions()
+    const known = new Set(existing.map((q) => q.text.trim().toLowerCase()))
+    const fresh = imported.filter((q) => !known.has(q.text.trim().toLowerCase()))
+
+    // Imported questions are numbered from Q-1001 so they never clash with the samples.
+    let next =
+      Math.max(1000, ...existing.filter((q) => q.type === 'exam').map((q) => Number(q.id.slice(2)) || 0)) + 1
+    const questions: Question[] = fresh.map((q) => ({
+      ...q,
+      id: `Q-${String(next++).padStart(4, '0')}`,
+      type: 'exam',
+      parentId: null,
+      status: 'active',
+      sectionId: topics.find((t) => t.id === q.topicId)!.sectionId,
+    }))
+    addQuestions(questions)
+    res.json({ questions, skippedDuplicates: imported.length - fresh.length })
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+// Write a step-down (explanation plus 3 easier questions) for a weak topic.
+app.post('/api/stepdown', async (req, res) => {
+  try {
+    requireKey()
+    const body = req.body as {
+      examName: string
+      section: Section
+      topic: Topic
+      accuracy: number
+      parentId: string | null
+      missed: MissedQuestion[]
+      alreadyAsked: string[]
+      takenIds: string[]
+    }
+    const set = await writeStepDown({
+      examName: body.examName,
+      sectionName: body.section.name,
+      topicName: body.topic.name,
+      accuracy: body.accuracy,
+      missed: body.missed,
+      alreadyAsked: body.alreadyAsked,
+    })
+
+    // Step-down IDs look like S-0142a: the parent question's number plus a letter.
+    const base = body.parentId ? body.parentId.slice(2) : body.topic.id.slice(0, 8)
+    const taken = new Set([...body.takenIds, ...loadQuestions().map((q) => q.id)])
+    const nextId = () => {
+      for (let i = 0; ; i++) {
+        const suffix = i < 26 ? 'abcdefghijklmnopqrstuvwxyz'[i] : `z${i - 25}`
+        const id = `S-${base}${suffix}`
+        if (!taken.has(id)) {
+          taken.add(id)
+          return id
+        }
+      }
+    }
+    const questions: Question[] = set.questions.map((q) => ({
+      id: nextId(),
+      type: 'stepdown',
+      sectionId: body.section.id,
+      topicId: body.topic.id,
+      difficulty: 1,
+      parentId: body.parentId,
+      text: q.text,
+      options: q.options.map((text, k) => ({ text, why: k === q.correctIndex ? q.why : '' })),
+      correct: [q.correctIndex],
+      source: null,
+      tutorHint: '',
+      status: 'active',
+    }))
+    addQuestions(questions)
+    res.json({ explanation: set.explanation, questions })
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+// Chat with the tutor about one question.
+app.post('/api/tutor', async (req, res) => {
+  try {
+    requireKey()
+    const body = req.body as {
+      examName: string
+      question: { text: string; options: string[]; correct: number[]; whys: string[] }
+      submitted: boolean
+      selected: number[]
+      messages: ChatMessage[]
+    }
+    if (!body.messages?.length) throw new TutorError('Type a question for the tutor first.', 400)
+    res.json({ reply: await askTutor(body) })
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+const port = Number(process.env.TUTOR_PORT ?? 8787)
+app.listen(port, '127.0.0.1', () => {
+  console.log(`Tutor backend ready on http://localhost:${port}`)
+  if (!hasApiKey()) {
+    console.log('No Claude API key found. Importing, step-down generation, and the tutor chat are off until you add one to .env')
+  }
+})

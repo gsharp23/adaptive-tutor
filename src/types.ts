@@ -3,7 +3,6 @@
 export interface Exam {
   id: string
   name: string
-  examDate: string | null
 }
 
 export interface Section {
@@ -41,4 +40,71 @@ export interface Question {
   source: { title: string; url: string } | null
   tutorHint: string
   status: 'active' | 'retired'
+}
+
+export type Confidence = 'Confident' | 'Educated guess' | 'Guess'
+export type MissReason = 'Did not know' | 'Guess' | 'Careless'
+export type Mode = 'quiz' | 'review' | 'stepdown' | 'exam'
+
+/** One answer to one question. */
+export interface Attempt {
+  id: string
+  questionId: string
+  selected: number[]
+  confidence: Confidence | null
+  correct: boolean
+  missReason: MissReason | null
+  /** When it was answered, as an ISO timestamp. */
+  at: string
+  mode: Mode
+}
+
+/** A missed question waiting in the spaced review queue. */
+export interface ReviewItem {
+  interval: 1 | 3 | 7
+  /** The day it is next due, as YYYY-MM-DD. */
+  due: string
+  /** The day it was last missed, as YYYY-MM-DD. */
+  lastMissed: string
+}
+
+/** Progress through a step-down for one topic. */
+export interface StepDown {
+  topicId: string
+  /** The missed exam question that opened it, if any. */
+  fromQuestionId: string | null
+  /** 1 = explanation, 2 = easier questions, 3 = result. */
+  step: 1 | 2 | 3
+  explanation: string[]
+  questionIds: string[]
+  /** Which easier question is showing, counting from 0. */
+  index: number
+  passed: number
+}
+
+/** A finished practice exam. */
+export interface ExamResult {
+  at: string
+  questionIds: string[]
+  correctIds: string[]
+  minutesUsed: number
+}
+
+/** Everything the app remembers about your study history. */
+export interface AppState {
+  attempts: Attempt[]
+  reviews: Record<string, ReviewItem>
+  stepdowns: Record<string, StepDown>
+  retired: Record<string, boolean>
+  examDate: string | null
+  lastExam: ExamResult | null
+}
+
+export const EMPTY_STATE: AppState = {
+  attempts: [],
+  reviews: {},
+  stepdowns: {},
+  retired: {},
+  examDate: null,
+  lastExam: null,
 }

@@ -1,0 +1,207 @@
+// Turns the raw list of attempts into the numbers shown on screen.
+import { SECTIONS, TOPICS } from '../data/exam'
+import type { AppState, Attempt, Question, StepDown } from '../types'
+import { addDays, dayString } from './dates'
+
+/** A topic needs a step-down when it is under this percent... */
+export const STEPDOWN_LINE = 70
+/** ...after at least this many answers. */
+export const STEPDOWN_MIN_ANSWERS = 5
+/** Easier questions needed to pass a step-down set of 3. */
+export const STEPDOWN_PASS = 2
+
+export interface Accuracy {
+  answered: number
+  correct: number
+  /** Whole-number percent, or null when nothing has been answered. */
+  percent: number | null
+}
+
+function accuracyOf(attempts: Attempt[]): Accuracy {
+  const answered = attempts.length
+  const correct = attempts.filter((a) => a.correct).length
+  return { answered, correct, percent: answered ? Math.round((correct / answered) * 100) : null }
+}
+
+/** Only exam-level answers count toward accuracy. Step-down answers are practice. */
+export function examLevelAttempts(state: AppState): Attempt[] {
+  return state.attempts.filter((a) => a.mode !== 'stepdown')
+}
+
+export function buildStats(state: AppState, questions: Question[]) {
+  const byId = new Map(questions.map((q) => [q.id, q]))
+  const attempts = examLevelAttempts(state).filter((a) => byId.has(a.questionId))
+
+  const sections = SECTIONS.map((section) => ({
+    ...section,
+    ...accuracyOf(attempts.filter((a) => byId.get(a.questionId)!.sectionId === section.id)),
+  }))
+
+  const topics = TOPICS.map((topic) => ({
+    ...topic,
+    ...accuracyOf(attempts.filter((a) => byId.get(a.questionId)!.topicId === topic.id)),
+  }))
+
+  // Readiness: section accuracy weighted by each section's share of the exam.
+  // Sections with no answers yet are left out until they have some.
+  const started = sections.filter((s) => s.percent !== null)
+  const weightTotal = started.reduce((sum, s) => sum + s.weight, 0)
+  const readiness = weightTotal
+    ? Math.round(started.reduce((sum, s) => sum + s.weight * s.percent!, 0) / weightTotal)
+    : null
+
+  const today = dayString()
+  const reviewItems = Object.entries(state.reviews).filter(([id]) => byId.has(id) && !state.retired[id])
+  const dueToday = reviewItems.filter(([, r]) => r.due <= today).map(([id]) => id)
+  const dueIn3 = reviewItems.filter(([, r]) => r.due <= addDays(today, 3)).length
+  const dueIn7 = reviewItems.filter(([, r]) => r.due <= addDays(today, 7)).length
+  const nextDue = reviewItems
+    .map(([, r]) => r.due)
+    .filter((due) => due > today)
+    .sort()[0]
+
+  const missReasons = {
+    'Did not know': attempts.filter((a) => a.missReason === 'Did not know').length,
+    Guess: attempts.filter((a) => a.missReason === 'Guess').length,
+    Careless: attempts.filter((a) => a.missReason === 'Careless').length,
+  }
+
+  // Topics that need a step-down, lowest accuracy first.
+  const focus = topics
+    .filter((t) => needsStepDown(t))
+    .sort((a, b) => a.percent! - b.percent!)
+    .map((t) => ({ ...t, stepdown: state.stepdowns[t.id] ?? null }))
+
+  return {
+    answered: attempts.length,
+    topicsTouched: topics.filter((t) => t.answered > 0).length,
+    sections,
+    sectionsStarted: started.length,
+    sectionsOnTrack: sections.filter((s) => s.percent !== null && s.percent >= 80).length,
+    topics,
+    readiness,
+    dueToday,
+    dueIn3,
+    dueIn7,
+    nextDue: nextDue ?? null,
+    nextDueCount: nextDue ? reviewItems.filter(([, r]) => r.due === nextDue).length : 0,
+    missReasons,
+    focus,
+  }
+}
+
+export type Stats = ReturnType<typeof buildStats>
+
+export function needsStepDown(topic: Accuracy): boolean {
+  return (
+    topic.percent !== null && topic.answered >= STEPDOWN_MIN_ANSWERS && topic.percent < STEPDOWN_LINE
+  )
+}
+
+/** The short status line shown for a topic in "Focus now". */
+export function stepDownStatus(stepdown: StepDown | null): { label: string; detail: string; cta: string } {
+  if (!stepdown) {
+    return {
+      label: 'Not started',
+      detail: 'Begins with a plain-language explanation',
+      cta: 'Start step-down',
+    }
+  }
+  if (stepdown.step === 3 && stepdown.passed >= STEPDOWN_PASS) {
+    return {
+      label: 'Stepping back up',
+      detail: 'Easier set passed. Next: exam-level questions',
+      cta: 'Step back up',
+    }
+  }
+  if (stepdown.step === 3) {
+    return { label: 'In progress', detail: 'Another easier set is next', cta: 'Continue' }
+  }
+  return {
+    label: 'In progress',
+    detail: `${stepdown.passed} of ${stepdown.questionIds.length} easier questions passed`,
+    cta: 'Continue',
+  }
+}
+
+/** Accuracy and last attempt for one question, for the Question bank. */
+export function questionHistory(state: AppState, questionId: string) {
+  const attempts = state.attempts.filter((a) => a.questionId === questionId)
+  const last = attempts.length ? attempts[attempts.length - 1].at : null
+  return { ...accuracyOf(attempts), last }
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy
+}
+
+/** Active exam-level questions: the pool for quizzes and practice exams. */
+export function examPool(questions: Question[], state: AppState): Question[] {
+  return questions.filter((q) => q.type === 'exam' && !state.retired[q.id])
+}
+
+/**
+ * Picks questions for a quiz. Order of preference:
+ * topics that are stepping back up, then questions never seen, then weak topics, then the rest.
+ */
+export function pickQuizQuestions(questions: Question[], state: AppState, count: number): Question[] {
+  const stats = buildStats(state, questions)
+  const topicPercent = new Map(stats.topics.map((t) => [t.id, t.percent]))
+  const seen = new Set(state.attempts.map((a) => a.questionId))
+  const steppingUp = new Set(
+    Object.values(state.stepdowns)
+      .filter((s) => s.step === 3 && s.passed >= STEPDOWN_PASS)
+      .map((s) => s.topicId),
+  )
+  const score = (q: Question) => {
+    if (steppingUp.has(q.topicId)) return 0
+    if (!seen.has(q.id)) return 1
+    const percent = topicPercent.get(q.topicId)
+    if (percent !== null && percent !== undefined && percent < 80) return 2
+    return 3
+  }
+  return shuffle(examPool(questions, state))
+    .sort((a, b) => score(a) - score(b))
+    .slice(0, count)
+}
+
+/**
+ * Picks questions for a practice exam, matching the section weights as closely as the bank allows.
+ * Uses the largest-remainder method so the counts add up exactly.
+ */
+export function pickExamQuestions(questions: Question[], state: AppState, count: number): Question[] {
+  const pool = examPool(questions, state)
+  const total = Math.min(count, pool.length)
+  const weightTotal = SECTIONS.reduce((sum, s) => sum + s.weight, 0)
+  const shares = SECTIONS.map((section) => {
+    const exact = (total * section.weight) / weightTotal
+    return { section, whole: Math.floor(exact), remainder: exact - Math.floor(exact) }
+  })
+  let left = total - shares.reduce((sum, s) => sum + s.whole, 0)
+  for (const share of [...shares].sort((a, b) => b.remainder - a.remainder)) {
+    if (left <= 0) break
+    share.whole += 1
+    left -= 1
+  }
+  const picked: Question[] = []
+  for (const share of shares) {
+    picked.push(...shuffle(pool.filter((q) => q.sectionId === share.section.id)).slice(0, share.whole))
+  }
+  // If a section did not have enough questions, fill the gap from the others.
+  if (picked.length < total) {
+    const used = new Set(picked.map((q) => q.id))
+    picked.push(...shuffle(pool.filter((q) => !used.has(q.id))).slice(0, total - picked.length))
+  }
+  return shuffle(picked)
+}
+
+export function isCorrect(question: Question, selected: number[]): boolean {
+  return (
+    selected.length === question.correct.length && selected.every((i) => question.correct.includes(i))
+  )
+}

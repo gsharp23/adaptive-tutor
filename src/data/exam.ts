@@ -5,7 +5,6 @@ import type { Exam, Section, Topic } from "../types";
 export const EXAM: Exam = {
   id: "cdl",
   name: "Google Cloud Digital Leader",
-  examDate: null,
 };
 
 export const SECTIONS: Section[] = [

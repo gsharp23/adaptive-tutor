@@ -1,11 +1,13 @@
-import { SCREENS, type ScreenId } from '../screens'
+import { SCREENS } from '../screens'
+import { useStore } from '../store'
 
-interface Props {
-  current: ScreenId
-  onNavigate: (id: ScreenId) => void
-}
+export default function Sidebar() {
+  const { screen, go, stats, saveError } = useStore()
+  const badges: Record<string, number> = {
+    review: stats.dueToday.length,
+    stepdown: stats.focus.length,
+  }
 
-export default function Sidebar({ current, onNavigate }: Props) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -13,20 +15,26 @@ export default function Sidebar({ current, onNavigate }: Props) {
         <span>Adaptive Tutor</span>
       </div>
       <nav className="nav" aria-label="Main">
-        {SCREENS.map((screen) => (
+        {SCREENS.map((item) => (
           <button
-            key={screen.id}
+            key={item.id}
             type="button"
-            className={screen.id === current ? 'nav-item active' : 'nav-item'}
-            aria-current={screen.id === current ? 'page' : undefined}
-            onClick={() => onNavigate(screen.id)}
+            className={item.id === screen ? 'nav-item active' : 'nav-item'}
+            aria-current={item.id === screen ? 'page' : undefined}
+            onClick={() => go(item.id)}
           >
-            <span>{screen.label}</span>
-            <span className="nav-badge" />
+            <span>{item.label}</span>
+            <span className="nav-badge">{badges[item.id] ? badges[item.id] : ''}</span>
           </button>
         ))}
       </nav>
-      <div className="sidebar-note">No study data yet.</div>
+      <div className="sidebar-note">
+        {saveError ? (
+          <span className="error-text">Not saved: {saveError}</span>
+        ) : (
+          'Your progress is saved on this computer.'
+        )}
+      </div>
     </aside>
   )
 }
