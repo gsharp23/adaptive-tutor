@@ -158,10 +158,10 @@ function StepDownFlow({ topicId }: { topicId: string }) {
       ...s,
       tag: done ? 'Done' : `Step ${s.n}`,
       style: on
-        ? { background: 'var(--accent)', color: '#fff' }
+        ? { background: 'var(--accent)', color: 'var(--on-accent)' }
         : done
           ? { background: GREEN.bg, color: GREEN.fg }
-          : { background: '#f1efe9', color: 'var(--muted)' },
+          : { background: 'var(--track)', color: 'var(--muted)' },
     }
   })
 

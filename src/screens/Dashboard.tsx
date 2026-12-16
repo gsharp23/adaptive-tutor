@@ -76,7 +76,7 @@ export default function Dashboard() {
         <div className="card pad">
           <div className="card-head">
             <h2>Accuracy by section</h2>
-            <span className="hint">Black marker: 70% step-down line</span>
+            <span className="hint">Marker: 70% step-down line</span>
           </div>
           <div className="bars">
             {stats.sections.map((section) => (
@@ -178,7 +178,7 @@ export default function Dashboard() {
                       className="bar-fill"
                       style={{
                         width: `${missTotal ? (count / missTotal) * 100 : 0}%`,
-                        background: reason.triggers ? '#3a3833' : '#bdb9af',
+                        background: reason.triggers ? 'var(--text-soft)' : 'var(--neutral-bar)',
                       }}
                     />
                   </div>
