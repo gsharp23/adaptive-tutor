@@ -1,6 +1,6 @@
 // Turns the raw list of attempts into the numbers shown on screen.
 import { SECTIONS, TOPICS } from '../data/exam'
-import type { AppState, Attempt, DrillLevel, Question, QuestionOrigin, QuizBank, StepDown } from '../types'
+import type { AppState, Attempt, DrillLevel, Question, QuestionOrigin, QuizBank, RepeatSource, StepDown } from '../types'
 import { addDays, dayString } from './dates'
 
 /** A topic needs a step-down when it is under this percent... */
@@ -23,9 +23,19 @@ function accuracyOf(attempts: Attempt[]): Accuracy {
   return { answered, correct, percent: answered ? Math.round((correct / answered) * 100) : null }
 }
 
-/** Only exam-level answers count toward accuracy. Step-down and product drill answers are practice. */
+/** Step-down, product drill and repetition answers are practice. They do not count toward accuracy. */
+export const isPractice = (attempt: Attempt) =>
+  attempt.mode === 'stepdown' || attempt.mode === 'drill' || attempt.mode === 'repeat'
+
+/** Only exam-level answers count toward accuracy. */
 export function examLevelAttempts(state: AppState): Attempt[] {
-  return state.attempts.filter((a) => a.mode !== 'stepdown' && a.mode !== 'drill')
+  return state.attempts.filter((a) => !isPractice(a))
+}
+
+/** A topic you marked "Need to study this" stays flagged until it reaches 80% over at least 5 answers. */
+export function isFlagged(state: AppState, topic: Accuracy & { id: string }): boolean {
+  if (!state.studyFlags?.[topic.id]) return false
+  return !(topic.answered >= STEPDOWN_MIN_ANSWERS && topic.percent !== null && topic.percent >= 80)
 }
 
 export function buildStats(state: AppState, questions: Question[]) {
@@ -63,14 +73,16 @@ export function buildStats(state: AppState, questions: Question[]) {
   const missReasons = {
     'Did not know': attempts.filter((a) => a.missReason === 'Did not know').length,
     Guess: attempts.filter((a) => a.missReason === 'Guess').length,
+    'Need to study this': attempts.filter((a) => a.missReason === 'Need to study this').length,
     Careless: attempts.filter((a) => a.missReason === 'Careless').length,
   }
 
-  // Topics that need a step-down, lowest accuracy first.
+  // Topics that need a step-down: under the line, or ones you marked "Need to study this".
+  // Lowest accuracy first. A flagged topic with no answers yet counts as lowest.
   const focus = topics
-    .filter((t) => needsStepDown(t))
-    .sort((a, b) => a.percent! - b.percent!)
-    .map((t) => ({ ...t, stepdown: state.stepdowns[t.id] ?? null }))
+    .filter((t) => needsStepDown(t) || isFlagged(state, t))
+    .sort((a, b) => (a.percent ?? -1) - (b.percent ?? -1))
+    .map((t) => ({ ...t, flagged: isFlagged(state, t), stepdown: state.stepdowns[t.id] ?? null }))
 
   return {
     answered: attempts.length,
@@ -171,7 +183,7 @@ export function pickQuizQuestions(
     const topic = topics.get(q.topicId)
     // From 1 for a topic you always get right up to 4 for one you always miss. Untested topics sit in between.
     let w = topic && topic.percent !== null ? 1 + 3 * (1 - topic.percent / 100) : 2
-    if (topic && needsStepDown(topic)) w *= 1.5
+    if (topic && (needsStepDown(topic) || isFlagged(state, topic))) w *= 1.5
     if (steppingUp.has(q.topicId)) w *= 1.5
     const last = lastCorrect.get(q.id)
     if (last === undefined) w *= 2
@@ -388,4 +400,38 @@ export function pickDrillQuestions(questions: Question[], state: AppState, examI
 /** A random order for a question's answer choices, so a repeated question does not keep its answer in the same spot. */
 export function shuffledOrder(count: number): number[] {
   return shuffle(Array.from({ length: count }, (_, i) => i))
+}
+
+// ---------- Repetition drill ----------
+
+export const REPEAT_SOURCES: { id: RepeatSource; label: string }[] = [
+  { id: 'missed', label: 'Questions I missed' },
+  { id: 'stepdown', label: 'Step-down questions' },
+  { id: 'mine', label: 'My questions' },
+  { id: 'ai', label: 'AI-generated' },
+  { id: 'all', label: 'Everything' },
+]
+
+/** The cards a repetition stack can draw from. Product drill questions have their own screen. */
+export function repeatPool(questions: Question[], state: AppState, source: RepeatSource): Question[] {
+  const lastCorrect = new Map<string, boolean>()
+  for (const attempt of state.attempts) lastCorrect.set(attempt.questionId, attempt.correct)
+  const cards = questions.filter((q) => q.type !== 'drill' && !state.retired[q.id])
+  if (source === 'missed') return cards.filter((q) => lastCorrect.get(q.id) === false || !!state.reviews[q.id])
+  if (source === 'stepdown') return cards.filter((q) => q.type === 'stepdown')
+  if (source === 'all') return cards
+  return cards.filter((q) => q.type === 'exam' && questionOrigin(q) === source)
+}
+
+/** Picks a repetition stack: cards you got wrong last time first, then ones you have never seen, then the rest. */
+export function pickRepeatStack(questions: Question[], state: AppState, source: RepeatSource, count: number): Question[] {
+  const lastCorrect = new Map<string, boolean>()
+  for (const attempt of state.attempts) lastCorrect.set(attempt.questionId, attempt.correct)
+  const pool = repeatPool(questions, state, source)
+  const order = [
+    ...shuffle(pool.filter((q) => lastCorrect.get(q.id) === false)),
+    ...shuffle(pool.filter((q) => !lastCorrect.has(q.id))),
+    ...shuffle(pool.filter((q) => lastCorrect.get(q.id) === true)),
+  ]
+  return shuffle(order.slice(0, count))
 }

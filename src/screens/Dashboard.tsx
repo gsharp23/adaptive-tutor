@@ -12,7 +12,7 @@ export default function Dashboard() {
   const reasons = [
     { label: 'Did not know', triggers: true },
     { label: 'Guess', triggers: true },
-    { label: 'Careless', triggers: false },
+    { label: 'Need to study this', triggers: true },
   ] as const
 
   return (
@@ -87,8 +87,8 @@ export default function Dashboard() {
         <div className="card pad">
           <h2 className="tight">Focus now</h2>
           <p className="card-sub">
-            Topics under 70% after 5 or more answers get a short explanation and easier questions before
-            stepping back up.
+            Topics under 70% after 5 or more answers, and topics you marked &quot;Need to study this&quot;, get a
+            short explanation and easier questions before stepping back up.
           </p>
           {stats.focus.length === 0 && <div className="focus-empty">No topics need a step-down right now.</div>}
           {stats.focus.map((topic) => {
@@ -97,7 +97,11 @@ export default function Dashboard() {
               <div key={topic.id} className="focus-row">
                 <div className="focus-main">
                   <div className="focus-name">
-                    {topic.name} <span style={{ color: statusFor(topic.percent).fg }}>{topic.percent}%</span>
+                    {topic.name}{' '}
+                    {topic.percent !== null && (
+                      <span style={{ color: statusFor(topic.percent).fg }}>{topic.percent}%</span>
+                    )}
+                    {topic.flagged && <span className="flag-tag">Marked by you</span>}
                   </div>
                   <div className="focus-detail">
                     <b>{status.label}</b> · {status.detail}
@@ -168,7 +172,7 @@ export default function Dashboard() {
                     <span>
                       <b>{reason.label}</b>{' '}
                       <span className="hint">
-                        · {reason.triggers ? 'Can trigger step-down' : 'Does not trigger step-down'}
+                        · {reason.label === 'Need to study this' ? 'Makes the topic a focus topic right away' : 'Can trigger step-down'}
                       </span>
                     </span>
                     <span>{count}</span>

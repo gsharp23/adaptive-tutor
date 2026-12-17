@@ -5,7 +5,7 @@ import { GREEN, RED, statusFor } from '../lib/status'
 import { useStore } from '../store'
 
 export default function StepDown() {
-  const { stepDownTopic, stats, state, openStepDown, go } = useStore()
+  const { stepDownTopic, stats, state, openStepDown, go, update } = useStore()
 
   if (stepDownTopic) return <StepDownFlow key={stepDownTopic} topicId={stepDownTopic} />
 
@@ -14,7 +14,7 @@ export default function StepDown() {
     .filter((s) => s.step < 3 && !stats.focus.some((f) => f.id === s.topicId))
     // Step-downs for another exam's topics stay hidden until you switch back to that exam.
     .filter((s) => stats.topics.some((t) => t.id === s.topicId))
-    .map((s) => ({ ...stats.topics.find((t) => t.id === s.topicId)!, stepdown: s }))
+    .map((s) => ({ ...stats.topics.find((t) => t.id === s.topicId)!, flagged: false, stepdown: s }))
   const list = [...stats.focus, ...inProgress]
 
   if (list.length === 0) {
@@ -23,8 +23,9 @@ export default function StepDown() {
         <div className="eyebrow">Step-down</div>
         <h1 className="page-title small">No topics need a step-down</h1>
         <p>
-          A topic lands here when its accuracy is under 70% after 5 or more answers. It then gets a short
-          explanation and 3 easier questions before you step back up.
+          A topic lands here when its accuracy is under 70% after 5 or more answers, or as soon as you mark a
+          missed question &quot;Need to study this&quot;. It then gets a short explanation and 3 easier
+          questions before you step back up.
         </p>
         <button type="button" className="btn-primary" onClick={() => go('quiz')}>
           Start 10-question quiz
@@ -46,12 +47,29 @@ export default function StepDown() {
             <div key={topic.id} className="focus-row">
               <div className="focus-main">
                 <div className="focus-name">
-                  {topic.name} <span style={{ color: statusFor(topic.percent).fg }}>{topic.percent}%</span>
+                  {topic.name}{' '}
+                  {topic.percent !== null && <span style={{ color: statusFor(topic.percent).fg }}>{topic.percent}%</span>}
+                  {topic.flagged && <span className="flag-tag">Marked by you</span>}
                 </div>
                 <div className="focus-detail">
                   <b>{status.label}</b> · {status.detail}
                 </div>
               </div>
+              {topic.flagged && (
+                <button
+                  type="button"
+                  className="btn-quiet"
+                  onClick={() =>
+                    update((s) => {
+                      const studyFlags = { ...s.studyFlags }
+                      delete studyFlags[topic.id]
+                      return { ...s, studyFlags }
+                    })
+                  }
+                >
+                  Remove my mark
+                </button>
+              )}
               <button type="button" className="btn" onClick={() => openStepDown(topic.id)}>
                 {status.cta}
               </button>

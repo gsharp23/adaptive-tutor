@@ -6,7 +6,7 @@ import { QUESTIONS as SAMPLE_QUESTIONS } from './data/questions'
 import { TOPIC_EXPLANATIONS } from './data/stepdown'
 import { api } from './lib/api'
 import { addDays, dayString } from './lib/dates'
-import { buildStats, DRILL_SET, drillStats, SUPPORT_SET, type Stats } from './lib/stats'
+import { buildStats, DRILL_SET, drillStats, isPractice, SUPPORT_SET, type Stats } from './lib/stats'
 import type { ScreenId } from './screens'
 import {
   EMPTY_STATE,
@@ -156,11 +156,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const setMissReason = useCallback(
     (attemptId: string, reason: MissReason) =>
-      update((current) => ({
-        ...current,
-        attempts: current.attempts.map((a) => (a.id === attemptId ? { ...a, missReason: reason } : a)),
-      })),
-    [update],
+      update((current) => {
+        const attempts = current.attempts.map((a) => (a.id === attemptId ? { ...a, missReason: reason } : a))
+        // "Need to study this" marks the question's topic as a focus topic right away, without waiting for a trend.
+        const attempt = current.attempts.find((a) => a.id === attemptId)
+        const topicId = attempt && byId.get(attempt.questionId)?.topicId
+        if (!topicId) return { ...current, attempts }
+        const studyFlags = { ...current.studyFlags }
+        if (reason === 'Need to study this') studyFlags[topicId] = dayString()
+        else if (attempt.missReason === 'Need to study this') {
+          // You changed your mind on this answer. Keep the flag only if another answer still carries it.
+          const others = attempts.some(
+            (a) => a.id !== attemptId && a.missReason === 'Need to study this' && byId.get(a.questionId)?.topicId === topicId,
+          )
+          if (!others) delete studyFlags[topicId]
+        }
+        return { ...current, attempts, studyFlags }
+      }),
+    [update, byId],
   )
 
   const addQuestions = useCallback(
@@ -182,7 +195,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       // The missed exam-level answers on this topic are the "pattern" Claude works from.
       const misses = current.attempts.filter(
-        (a) => !a.correct && a.mode !== 'stepdown' && topicQuestions.some((q) => q.id === a.questionId),
+        (a) => !a.correct && !isPractice(a) && topicQuestions.some((q) => q.id === a.questionId),
       )
       const parentId = misses.length ? misses[misses.length - 1].questionId : null
 
@@ -244,7 +257,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const allQuestions = [...SAMPLE_QUESTIONS, ...privateQuestions]
       const topicQuestions = allQuestions.filter((q) => q.topicId === topicId && q.type === 'exam')
       const misses = current.attempts.filter(
-        (a) => !a.correct && a.mode !== 'stepdown' && topicQuestions.some((q) => q.id === a.questionId),
+        (a) => !a.correct && !isPractice(a) && topicQuestions.some((q) => q.id === a.questionId),
       )
       const missedIds = [...new Set(misses.map((a) => a.questionId))].slice(-8)
       const result = await api.support({

@@ -6,6 +6,7 @@ import PracticeExam from './screens/PracticeExam'
 import ProductDrill from './screens/ProductDrill'
 import QuestionBank from './screens/QuestionBank'
 import Quiz from './screens/Quiz'
+import Repetition from './screens/Repetition'
 import Review from './screens/Review'
 import StepDown from './screens/StepDown'
 import { useStore } from './store'
@@ -39,6 +40,10 @@ export default function App() {
           </div>
           {screen === 'review' && <Review />}
           {screen === 'stepdown' && <StepDown />}
+          {/* So does a repetition stack. */}
+          <div hidden={screen !== 'repeat'}>
+            <Repetition />
+          </div>
           {/* The product drill also stays loaded while hidden, so a set in progress is not lost. */}
           <div hidden={screen !== 'drill'}>
             <ProductDrill />

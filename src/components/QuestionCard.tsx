@@ -8,11 +8,7 @@ import type { Confidence, MissReason, Question } from '../types'
 import TutorPanel from './TutorPanel'
 
 const CONFIDENCE: Confidence[] = ['Confident', 'Educated guess', 'Guess']
-const REASONS: { label: MissReason; opens: boolean }[] = [
-  { label: 'Did not know', opens: true },
-  { label: 'Guess', opens: true },
-  { label: 'Careless', opens: false },
-]
+const REASONS: MissReason[] = ['Did not know', 'Guess', 'Need to study this']
 
 interface Props {
   question: Question
@@ -73,10 +69,15 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
     if (attemptId) setMissReason(attemptId, value)
   }
 
-  // A step-down is offered only when the miss fits a pattern:
-  // the topic is under 70% after at least 5 answers.
-  const stepDownDue = !!topicStats && needsStepDown(topicStats)
-  const offerStepDown = missed && (reason === 'Did not know' || reason === 'Guess') && stepDownDue
+  // A step-down is due when the miss fits a pattern (the topic is under 70% after at least 5 answers)
+  // or when you say you need to study the topic. In a quiz it never interrupts: it waits for the results.
+  const stepDownDue = (!!topicStats && needsStepDown(topicStats)) || reason === 'Need to study this'
+  const offerStepDown = missed && reason !== null && stepDownDue && mode === 'review'
+  const reasonNote = (label: MissReason) => {
+    if (label === 'Need to study this') return `Makes ${topic?.name ?? 'this topic'} a focus topic now`
+    if (!topicStats || !needsStepDown(topicStats)) return 'Back in review tomorrow'
+    return mode === 'quiz' ? 'Step-down waits at the end of the quiz' : 'Step-down is ready'
+  }
   const canNext = submitted && (!missed || reason !== null)
 
   return (
@@ -169,18 +170,16 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
               <div>
                 <div className="q-label">Why did you miss it?</div>
                 <div className="reason-grid">
-                  {REASONS.map((r) => (
+                  {REASONS.map((label) => (
                     <button
-                      key={r.label}
+                      key={label}
                       type="button"
-                      className={reason === r.label ? 'reason picked' : 'reason'}
-                      aria-pressed={reason === r.label}
-                      onClick={() => chooseReason(r.label)}
+                      className={reason === label ? 'reason picked' : 'reason'}
+                      aria-pressed={reason === label}
+                      onClick={() => chooseReason(label)}
                     >
-                      <div className="reason-label">{r.label}</div>
-                      <div className="reason-desc">
-                        {r.opens && stepDownDue ? 'Opens a step-down' : 'Back in review tomorrow'}
-                      </div>
+                      <div className="reason-label">{label}</div>
+                      <div className="reason-desc">{reasonNote(label)}</div>
                     </button>
                   ))}
                 </div>
@@ -190,8 +189,9 @@ export default function QuestionCard({ question, mode, nextLabel, onSubmitted, o
             {offerStepDown && (
               <div className="offer">
                 <div className="offer-text">
-                  <b>{topic?.name}</b> is at {topicStats?.percent}%. A step-down starts with a short explanation
-                  and easier questions.
+                  <b>{topic?.name}</b>
+                  {topicStats?.percent != null ? ` is at ${topicStats.percent}%` : ' is marked for study'}. A step-down
+                  starts with a short explanation and easier questions.
                 </div>
                 <button type="button" className="btn-primary" onClick={() => openStepDown(question.topicId)}>
                   Start step-down
