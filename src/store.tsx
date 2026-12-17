@@ -7,6 +7,7 @@ import { TOPIC_EXPLANATIONS } from './data/stepdown'
 import { api } from './lib/api'
 import { addDays, dayString } from './lib/dates'
 import { buildStats, DRILL_SET, drillStats, isPractice, SUPPORT_SET, type Stats } from './lib/stats'
+import { PLAN_STEPS, type PlanRun } from './lib/plan'
 import type { ScreenId } from './screens'
 import {
   EMPTY_STATE,
@@ -66,6 +67,12 @@ interface Store {
   /** Changes each time a new quiz should start. A quiz in progress is kept when you switch screens. */
   quizRun: number
   quizInProgress: React.RefObject<boolean>
+  /** Today's plan, when one is under way. */
+  plan: PlanRun | null
+  startPlan: () => void
+  /** Moves the plan to its next step and opens that screen. After the last step the plan is finished. */
+  nextPlanStep: () => void
+  endPlan: () => void
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -333,6 +340,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo(0, 0)
   }, [])
 
+  const [plan, setPlan] = useState<PlanRun | null>(null)
+  const startPlan = useCallback(() => {
+    setPlan({ step: 0, startedAt: Date.now(), stepStartedAt: Date.now() })
+    go(PLAN_STEPS[0].screen)
+  }, [go])
+  const nextPlanStep = useCallback(() => {
+    if (!plan) return
+    const step = plan.step + 1
+    setPlan({ ...plan, step, stepStartedAt: Date.now() })
+    if (step < PLAN_STEPS.length) go(PLAN_STEPS[step].screen)
+  }, [plan, go])
+  const endPlan = useCallback(() => setPlan(null), [])
+
   const openStepDown = useCallback((topicId: string) => {
     setStepDownTopic(topicId)
     setScreen('stepdown')
@@ -364,6 +384,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setExam,
     quizRun,
     quizInProgress,
+    plan,
+    startPlan,
+    nextPlanStep,
+    endPlan,
   }
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>

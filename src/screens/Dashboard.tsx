@@ -2,10 +2,11 @@ import Bar from '../components/Bar'
 import { EXAM, TOPICS } from '../data/exam'
 import { stepDownStatus } from '../lib/stats'
 import { statusFor } from '../lib/status'
+import { PLAN_MINUTES } from '../lib/plan'
 import { useStore } from '../store'
 
 export default function Dashboard() {
-  const { stats, go, openStepDown } = useStore()
+  const { stats, go, openStepDown, plan, startPlan } = useStore()
   const ready = statusFor(stats.readiness)
   const due = stats.dueToday.length
   const missTotal = Object.values(stats.missReasons).reduce((sum, n) => sum + n, 0)
@@ -23,7 +24,10 @@ export default function Dashboard() {
           <h1 className="page-title">{EXAM.name}</h1>
         </div>
         <div className="button-row">
-          <button type="button" className="btn-primary" onClick={() => go('quiz')}>
+          <button type="button" className="btn-primary" disabled={!!plan} onClick={startPlan}>
+            {plan ? "Today's plan is running" : `Start today's ${PLAN_MINUTES}-minute plan`}
+          </button>
+          <button type="button" className="btn tall" onClick={() => go('quiz')}>
             Start 10-question quiz
           </button>
           <button type="button" className="btn tall" disabled={due === 0} onClick={() => go('review')}>
