@@ -1,3 +1,4 @@
+import PlanBar from './components/PlanBar'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
 import Dashboard from './screens/Dashboard'
@@ -31,6 +32,7 @@ export default function App() {
       <Sidebar />
       <main className="main">
         <TopBar />
+        <PlanBar />
         <div className="content">
           {screen === 'home' && <Home />}
           {screen === 'dashboard' && <Dashboard />}

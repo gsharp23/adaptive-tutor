@@ -1,10 +1,11 @@
 import { EXAM } from '../data/exam'
 import { dayString, daysBetween } from '../lib/dates'
 import { examDateOf } from '../lib/perExam'
+import { PLAN_MINUTES } from '../lib/plan'
 import { useStore } from '../store'
 
 export default function Home() {
-  const { stats, state, go } = useStore()
+  const { stats, state, go, plan, startPlan } = useStore()
   const examDate = examDateOf(state)
   const daysLeft = examDate ? daysBetween(dayString(), examDate) : null
 
@@ -19,8 +20,11 @@ export default function Home() {
             sense.
           </p>
           <div className="button-row">
-            <button type="button" className="btn-primary" onClick={() => go('dashboard')}>
-              Continue Digital Leader
+            <button type="button" className="btn-primary" disabled={!!plan} onClick={startPlan}>
+              {plan ? "Today's plan is running" : `Start today's ${PLAN_MINUTES}-minute plan`}
+            </button>
+            <button type="button" className="btn tall" onClick={() => go('dashboard')}>
+              Continue {EXAM.name}
             </button>
             <button type="button" className="btn tall" disabled title="More certifications are coming soon">
               Browse certifications

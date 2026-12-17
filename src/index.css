@@ -1680,3 +1680,83 @@ button:disabled {
   background: var(--yellow-bg);
   vertical-align: middle;
 }
+
+/* Today's plan strip under the top bar */
+.plan-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px clamp(16px, 3vw, 40px);
+  background: var(--accent-tint);
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-bar.done {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plan-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-step {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.plan-step.on {
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.plan-step.past {
+  color: var(--green-fg);
+  background: var(--green-bg);
+}
+
+.plan-min {
+  opacity: 0.75;
+  font-weight: 400;
+}
+
+.plan-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.plan-now {
+  flex: 1 1 320px;
+  font-size: 14px;
+}
+
+.plan-link {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.plan-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.plan-clock .timer.over {
+  color: var(--yellow-fg);
+}
