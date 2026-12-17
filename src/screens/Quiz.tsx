@@ -16,7 +16,8 @@ const SUPPORT_TOPICS_PER_QUIZ = 2
 const topicName = (id: string) => TOPICS.find((t) => t.id === id)?.name ?? id
 
 export default function Quiz() {
-  const { questions, state, update, go, quizInProgress, hasApiKey, writeSupport, screen } = useStore()
+  const { questions, state, update, go, quizInProgress, hasApiKey, writeSupport, screen, stats, openStepDown, startStepDown } =
+    useStore()
   const quizLength = SET_SIZES.includes(state.quizLength) ? state.quizLength : SET_SIZES[0]
   // The questions are chosen once, when the quiz starts.
   const quizBank: QuizBank = BANK_CHOICES.some((c) => c.id === state.quizBank) ? state.quizBank : 'both'
@@ -28,7 +29,7 @@ export default function Quiz() {
   const supportChecked = useRef(false)
   const [index, setIndex] = useState(0)
   const [answered, setAnswered] = useState(false)
-  const [log, setLog] = useState<{ sectionId: string; correct: boolean }[]>([])
+  const [log, setLog] = useState<{ sectionId: string; topicId: string; correct: boolean }[]>([])
 
   // The clock runs while you are on the Quiz screen with questions left, and pauses when you leave it.
   const [seconds, resetClock] = useStopwatch(screen === 'quiz' && picked.length > 0 && log.length < picked.length)
@@ -69,8 +70,15 @@ export default function Quiz() {
     if (!finished || supportChecked.current) return
     supportChecked.current = true
     const topicIds = topicsNeedingSupport(questions, state).slice(0, SUPPORT_TOPICS_PER_QUIZ)
-    if (topicIds.length === 0) return
+    // Step-downs are prepared now, at the end, so they never interrupt a quiz. Their easier
+    // questions are saved in the AI-generated bank, ready for the Step-down and Repetition screens.
+    const missedTopics = new Set(log.filter((entry) => !entry.correct).map((entry) => entry.topicId))
+    const toPrepare = stats.focus
+      .filter((topic) => missedTopics.has(topic.id) && !topic.stepdown)
+      .slice(0, SUPPORT_TOPICS_PER_QUIZ)
+    if (topicIds.length === 0 && toPrepare.length === 0) return
     if (!hasApiKey) {
+      if (topicIds.length === 0) return
       setSupport({
         busy: false,
         notes: [
@@ -96,8 +104,17 @@ export default function Quiz() {
           notes.push({ ok: false, text: `Could not write new questions on ${topicName(topicId)}. ${(e as Error).message}` })
         }
       }
+      for (const topic of toPrepare) {
+        try {
+          await startStepDown(topic.id)
+          notes.push({ ok: true, text: `A step-down on ${topic.name} is ready, with easier questions saved to your AI-generated bank.` })
+        } catch (e) {
+          notes.push({ ok: false, text: `Could not prepare the step-down on ${topic.name}. ${(e as Error).message}` })
+        }
+      }
       setSupport({ busy: false, notes })
     })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished, questions, state, hasApiKey, writeSupport])
 
   if (picked.length === 0) {
@@ -136,6 +153,8 @@ export default function Quiz() {
       const correct = rows.filter((entry) => entry.correct).length
       return { section, correct, count: rows.length, percent: Math.round((correct / rows.length) * 100) }
     }).filter((row) => row !== null)
+    const missedTopicIds = new Set(log.filter((entry) => !entry.correct).map((entry) => entry.topicId))
+    const stepDownTopics = stats.focus.filter((topic) => missedTopicIds.has(topic.id))
 
     return (
       <div className="stack narrow">
@@ -151,8 +170,9 @@ export default function Quiz() {
             </div>
           </div>
           <div className="score-note">
-            Missed questions join your review queue for tomorrow. Topics under 70% after 5 or more answers
-            are added to Step-down and get new practice questions written for them.
+            Missed questions join your review queue for tomorrow. Topics under 70% after 5 or more answers,
+            and topics you marked &quot;Need to study this&quot;, are added to Step-down and get new practice
+            questions written for them.
           </div>
         </div>
         {support.busy && (
@@ -163,6 +183,29 @@ export default function Quiz() {
             {note.text}
           </div>
         ))}
+        {stepDownTopics.length > 0 && (
+          <div className="card pad">
+            <h2>Step-downs from this quiz</h2>
+            <p className="footnote gap">
+              These topics you missed need a step-down. Nothing was interrupted during the quiz, so start them
+              when you are ready.
+            </p>
+            {stepDownTopics.map((topic) => (
+              <div key={topic.id} className="focus-row">
+                <div className="focus-main">
+                  <div className="focus-name">
+                    {topic.name}{' '}
+                    {topic.percent !== null && <span style={{ color: statusFor(topic.percent).fg }}>{topic.percent}%</span>}
+                    {topic.flagged && <span className="flag-tag">Marked by you</span>}
+                  </div>
+                </div>
+                <button type="button" className="btn" disabled={support.busy} onClick={() => openStepDown(topic.id)}>
+                  Start step-down
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="card pad">
           <h2>Score by section</h2>
           <div className="bars">
@@ -250,7 +293,7 @@ export default function Quiz() {
         nextLabel={index === total - 1 ? 'See results' : 'Next question'}
         onSubmitted={() => setAnswered(true)}
         onNext={(correct) => {
-          setLog([...log, { sectionId: question.sectionId, correct }])
+          setLog([...log, { sectionId: question.sectionId, topicId: question.topicId, correct }])
           setIndex(Math.min(index + 1, total - 1))
           setAnswered(false)
         }}

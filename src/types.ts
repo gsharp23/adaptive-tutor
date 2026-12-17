@@ -80,9 +80,12 @@ export type QuestionOrigin = 'mine' | 'ai'
 export type QuizBank = QuestionOrigin | 'both'
 
 export type Confidence = 'Confident' | 'Educated guess' | 'Guess'
-export type MissReason = 'Did not know' | 'Guess' | 'Careless'
-export type Mode = 'quiz' | 'review' | 'stepdown' | 'exam' | 'drill'
+/** "Careless" is no longer offered, but older answers may still carry it. */
+export type MissReason = 'Did not know' | 'Guess' | 'Need to study this' | 'Careless'
+export type Mode = 'quiz' | 'review' | 'stepdown' | 'exam' | 'drill' | 'repeat'
 export type DrillLevel = 1 | 2 | 3
+/** Where a repetition stack draws its cards from. */
+export type RepeatSource = 'missed' | 'stepdown' | 'mine' | 'ai' | 'all'
 
 /** One answer to one question. */
 export interface Attempt {
@@ -147,6 +150,11 @@ export interface AppState {
   /** Practice exam: how many questions, and which bank they come from. */
   examLength?: number
   examBank?: QuizBank
+  /** Topics you marked "Need to study this", with the day you marked them. They become focus topics right away. */
+  studyFlags?: Record<string, string>
+  /** Repetition drill: how many cards in a stack, and where they come from. */
+  repeatLength?: number
+  repeatSource?: RepeatSource
   /** Product drill difficulty: "auto" moves up as you improve, or a level you fixed yourself. */
   drillLevel: 'auto' | DrillLevel
 }
